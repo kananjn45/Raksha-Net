@@ -88,10 +88,9 @@ class IotDeviceService extends ChangeNotifier {
     onEmergencyDispatchAckReceived = onEmergencyDispatchAck;
     _log("Initialized Raksha IoT Service.");
 
-    // Start background UDP and TCP socket listeners for local Wi-Fi and USB-ADB cable bridge
+    // Start background UDP and TCP socket listener for local Wi-Fi and USB-ADB cable bridge
     _initUdpListener();
     _initTcpServer();
-    _initTcpClient();
 
     // Automatically initiate BLE scan and connect to Raksha-IoT-SOS
     scanAndConnect();
@@ -99,8 +98,6 @@ class IotDeviceService extends ChangeNotifier {
 
   ServerSocket? _tcpServer;
   Socket? _connectedTcpClient;
-  Socket? _tcpClientSocket;
-  Timer? _tcpClientRetryTimer;
 
   /// Initialize local TCP server on port 8888 for USB cable bridge via ADB forward
   void _initTcpServer() async {
@@ -108,10 +105,19 @@ class IotDeviceService extends ChangeNotifier {
       _tcpServer = await ServerSocket.bind(InternetAddress.anyIPv4, 8888);
       _log("🔌 USB Cable ADB Bridge Server ready on port 8888.");
       _tcpServer!.listen((Socket client) {
+        // Drop local loopback connections so the phone doesn't connect to itself
+        final remoteIp = client.remoteAddress.address;
+        if (client.remoteAddress.isLoopback || remoteIp == "127.0.0.1") {
+          client.destroy();
+          return;
+        }
+
         _connectedTcpClient = client;
-        _status = IotConnectionStatus.connected;
-        _log("✅ USB Serial Bridge linked from Laptop (Server Mode)!");
-        notifyListeners();
+        _log("✅ External USB Serial Bridge linked from Laptop ($remoteIp)!");
+        if (_status != IotConnectionStatus.connected) {
+          _status = IotConnectionStatus.connected;
+          notifyListeners();
+        }
 
         client.listen((List<int> data) {
           try {
@@ -127,7 +133,7 @@ class IotDeviceService extends ChangeNotifier {
           }
         }, onDone: () {
           _connectedTcpClient = null;
-          if (_connectedDevice == null && _tcpClientSocket == null) {
+          if (_connectedDevice == null) {
             _status = IotConnectionStatus.disconnected;
           }
           _log("⚠️ USB Bridge client disconnected.");
@@ -137,47 +143,6 @@ class IotDeviceService extends ChangeNotifier {
     } catch (e) {
       _log("TCP bridge notice: $e");
     }
-  }
-
-  /// Connect as client to 127.0.0.1:8888 in case laptop script is running as TCP Server via ADB reverse
-  void _initTcpClient() {
-    _tcpClientRetryTimer?.cancel();
-    _tcpClientRetryTimer = Timer.periodic(const Duration(seconds: 4), (timer) async {
-      if (_status == IotConnectionStatus.connected || _connectedTcpClient != null) return;
-      try {
-        final socket = await Socket.connect('127.0.0.1', 8888, timeout: const Duration(seconds: 2));
-        _tcpClientSocket = socket;
-        _connectedTcpClient = socket;
-        _status = IotConnectionStatus.connected;
-        _log("✅ USB Serial Bridge linked from Laptop (Client Mode)!");
-        notifyListeners();
-
-        socket.listen((data) {
-          try {
-            final text = utf8.decode(data).trim();
-            for (final line in text.split('\n')) {
-              if (line.trim().isNotEmpty) {
-                _log("📩 USB Bridge packet: ${line.trim()}");
-                processIncomingJson(line.trim());
-              }
-            }
-          } catch (e) {
-            _log("USB packet error: $e");
-          }
-        }, onDone: () {
-          _tcpClientSocket = null;
-          if (_connectedTcpClient == socket) _connectedTcpClient = null;
-          if (_connectedDevice == null) _status = IotConnectionStatus.disconnected;
-          _log("⚠️ USB Bridge disconnected.");
-          notifyListeners();
-        }, onError: (e) {
-          _tcpClientSocket = null;
-          if (_connectedTcpClient == socket) _connectedTcpClient = null;
-        });
-      } catch (_) {
-        // Normal when laptop has not bound server yet
-      }
-    });
   }
 
   void _log(String message) {
@@ -265,7 +230,7 @@ class IotDeviceService extends ChangeNotifier {
         _discoveredBleDevices.addAll(results);
         notifyListeners();
 
-        if (!autoConnect || autoMatched || _status == IotConnectionStatus.connected) return;
+        if (!autoConnect || autoMatched || _connectedDevice != null) return;
 
         for (final r in results) {
           final name = r.device.platformName.trim();
@@ -281,7 +246,7 @@ class IotDeviceService extends ChangeNotifier {
 
           if (isRaksha || isEsp32 || isSos || matchesService) {
             autoMatched = true;
-            _log("🎯 Auto-matched ESP32 Node: '$name' (${r.device.remoteId}). Connecting...");
+            _log("🎯 Auto-matched ESP32 Node: '$name'/'$advName' (${r.device.remoteId}). Connecting...");
             try { await FlutterBluePlus.stopScan(); } catch (_) {}
             _isScanning = false;
             await connectToBleDevice(r.device);
@@ -290,18 +255,20 @@ class IotDeviceService extends ChangeNotifier {
         }
       });
 
-      // 4. Start scan WITHOUT restrictive name/service filters to capture Scan Responses
+      // 4. Start scan with legacy mode enabled for ESP32 compatibility on Android 12+
       await FlutterBluePlus.startScan(
-        timeout: const Duration(seconds: 12),
+        timeout: const Duration(seconds: 15),
         androidUsesFineLocation: true,
+        androidLegacy: true,
+        continuousUpdates: true,
       );
 
-      await Future.delayed(const Duration(seconds: 12));
+      await Future.delayed(const Duration(seconds: 15));
       _isScanning = false;
 
-      if (!autoMatched && _status != IotConnectionStatus.connected) {
+      if (!autoMatched && _connectedDevice == null) {
         if (_discoveredBleDevices.isEmpty) {
-          _log("⚠️ No BLE devices discovered in 12s. Ensure ESP32 is powered ON and Bluetooth/Location are active.");
+          _log("⚠️ No BLE devices discovered in 15s. Ensure ESP32 is powered ON and Bluetooth/Location are active.");
         } else {
           _log("ℹ️ Found ${_discoveredBleDevices.length} BLE devices. Tap 'Scan & Link BLE' to select manually.");
         }
@@ -734,8 +701,6 @@ class IotDeviceService extends ChangeNotifier {
     _udpSocket?.close();
     _tcpServer?.close();
     _connectedTcpClient?.destroy();
-    _tcpClientRetryTimer?.cancel();
-    _tcpClientSocket?.destroy();
     super.dispose();
   }
 }

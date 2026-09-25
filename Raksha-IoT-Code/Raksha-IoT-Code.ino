@@ -135,6 +135,7 @@ class ServerCallbacks: public BLEServerCallbacks {
 
   void onDisconnect(BLEServer* pServer) {
     deviceConnected = false;
+    BLEDevice::startAdvertising();
     Serial.println("{\"event\":\"BLE_DISCONNECTED\"}");
   }
 };
@@ -251,8 +252,14 @@ void setup() {
 
   // Start BLE Advertising
   BLEAdvertising *pAdvertising = BLEDevice::getAdvertising();
-  pAdvertising->addServiceUUID(SERVICE_UUID);
 
+  // Primary advertisement packet (Flags 0x06 mandatory for Android 12+ / Samsung BLE discovery)
+  BLEAdvertisementData oAdvertisementData = BLEAdvertisementData();
+  oAdvertisementData.setFlags(0x06);
+  oAdvertisementData.setCompleteServices(BLEUUID(SERVICE_UUID));
+  pAdvertising->setAdvertisementData(oAdvertisementData);
+
+  // Scan Response Data (Transmits device name)
   BLEAdvertisementData oScanResponseData = BLEAdvertisementData();
   oScanResponseData.setName(DEVICE_NAME);
   pAdvertising->setScanResponseData(oScanResponseData);

@@ -1440,7 +1440,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                         size: 14, color: AppTheme.meshGreen600),
                     const SizedBox(width: 3),
                     Text(
-                      "${_iotService.batteryPercent}%",
+                      _iotService.isConnected
+                          ? "${_iotService.batteryPercent}%"
+                          : "Standby",
                       style: const TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,

@@ -1,62 +1,137 @@
 import 'package:flutter/material.dart';
 
 class AppTheme {
-  // Stitch MCP Crisis Mesh Color Palette
-  static const Color crimson900 = Color(0xFF7F1D1D);
-  static const Color crimson800 = Color(0xFF991B1B);
-  static const Color crimson700 = Color(0xFFB91C1C);
-  static const Color crimson600 = Color(0xFFDC2626);
-  static const Color crimson500 = Color(0xFFEF4444);
-  static const Color crimson100 = Color(0xFFFEE2E2);
-  static const Color crimson50 = Color(0xFFFEF2F2);
+  // -------------------------------------------------------------
+  // Signature Pink & Violet Color Grading System
+  // -------------------------------------------------------------
 
-  static const Color meshGreen900 = Color(0xFF14532D);
-  static const Color meshGreen800 = Color(0xFF166534);
-  static const Color meshGreen700 = Color(0xFF15803D);
-  static const Color meshGreen600 = Color(0xFF16A34A);
-  static const Color meshGreen500 = Color(0xFF22C55E);
-  static const Color meshGreen100 = Color(0xFFDCFCE7);
-  static const Color meshGreen50 = Color(0xFFF0FDF4);
+  // Vibrant Neon Pink & Rose Accents
+  static const Color pink900 = Color(0xFF831843);
+  static const Color pink800 = Color(0xFF9D174D);
+  static const Color pink700 = Color(0xFFBE185D);
+  static const Color pink600 = Color(0xFFDB2777);
+  static const Color pink500 = Color(0xFFEC4899);
+  static const Color pink400 = Color(0xFFF472B6);
+  static const Color pink200 = Color(0xFFFBCFE8);
+  static const Color pink100 = Color(0xFFFCE7F3);
+  static const Color pink50 = Color(0xFFFDF2F8);
 
-  static const Color tacticalIndigo = Color(0xFF303F9F);
-  static const Color tacticalIndigoLight = Color(0xFF4755B6);
-  static const Color tacticalIndigoTint = Color(0xFFEEF2FF);
-  static const Color tacticalIndigoBorder = Color(0xFFC7D2FE);
+  // Intense Emergency Rose
+  static const Color rose600 = Color(0xFFE11D48);
+  static const Color rose500 = Color(0xFFF43F5E);
+  static const Color rose100 = Color(0xFFFFE4E6);
+  static const Color rose50 = Color(0xFFFFF1F2);
 
+  // Royal Electric Violet & Amethyst
+  static const Color violet900 = Color(0xFF2E1065);
+  static const Color violet800 = Color(0xFF4C1D95);
+  static const Color violet700 = Color(0xFF6D28D9);
+  static const Color violet600 = Color(0xFF7C3AED);
+  static const Color violet500 = Color(0xFF8B5CF6);
+  static const Color violet400 = Color(0xFFA78BFA);
+  static const Color violet200 = Color(0xFFDDD6FE);
+  static const Color violet100 = Color(0xFFEDE9FE);
+  static const Color violet50 = Color(0xFFF5F3FF);
+
+  // Safe Mesh Emerald Accents
+  static const Color meshGreen900 = Color(0xFF064E3B);
+  static const Color meshGreen800 = Color(0xFF065F46);
+  static const Color meshGreen700 = Color(0xFF047857);
+  static const Color meshGreen600 = Color(0xFF059669);
+  static const Color meshGreen500 = Color(0xFF10B981);
+  static const Color meshGreen100 = Color(0xFFD1FAE5);
+  static const Color meshGreen50 = Color(0xFFECFDF5);
+
+  // Warning Amber
   static const Color warningAmber = Color(0xFFD97706);
   static const Color warningAmberTint = Color(0xFFFFFBEB);
   static const Color warningAmberBorder = Color(0xFFFDE68A);
 
-  static const Color slate900 = Color(0xFF0F172A);
-  static const Color slate800 = Color(0xFF1E293B);
-  static const Color slate700 = Color(0xFF334155);
-  static const Color slate600 = Color(0xFF475569);
-  static const Color slate500 = Color(0xFF64748B);
-  static const Color slate400 = Color(0xFF94A3B8);
-  static const Color slate300 = Color(0xFFCBD5E1);
-  static const Color slate200 = Color(0xFFE2E8F0);
-  static const Color slate100 = Color(0xFFF1F5F9);
-  static const Color slate50 = Color(0xFFF8FAFC);
+  // Soft Violet-Tinted Pearl Neutrals (Anti-drab, clean and spacious)
+  static const Color slate900 = Color(0xFF150C24);
+  static const Color slate800 = Color(0xFF251A38);
+  static const Color slate700 = Color(0xFF3D2D52);
+  static const Color slate600 = Color(0xFF58466E);
+  static const Color slate500 = Color(0xFF76638C);
+  static const Color slate400 = Color(0xFFA594BF);
+  static const Color slate300 = Color(0xFFD4C8E6);
+  static const Color slate200 = Color(0xFFEAE3F5);
+  static const Color slate100 = Color(0xFFF5F0FA);
+  static const Color slate50 = Color(0xFFFAF7FC);
 
-  // Backward compatibility aliases
-  static const Color primaryRed = crimson600;
-  static const Color darkRed = crimson700;
+  // Backward compatibility mappings with refined pink/violet grades
+  static const Color crimson900 = pink900;
+  static const Color crimson800 = pink800;
+  static const Color crimson700 = rose600;
+  static const Color crimson600 = rose500;
+  static const Color crimson500 = pink500;
+  static const Color crimson100 = rose100;
+  static const Color crimson50 = rose50;
+
+  static const Color tacticalIndigo = violet600;
+  static const Color tacticalIndigoLight = violet500;
+  static const Color tacticalIndigoTint = violet50;
+  static const Color tacticalIndigoBorder = violet200;
+
+  static const Color primaryPink = pink500;
+  static const Color primaryViolet = violet600;
+  static const Color primaryRed = rose500;
+  static const Color darkRed = rose600;
   static const Color safeGreen = meshGreen600;
-  static const Color meshIndigo = tacticalIndigo;
+  static const Color meshIndigo = violet600;
+
+  // Signature Gradients
+  static const LinearGradient sosGradient = LinearGradient(
+    colors: [
+      Color(0xFFE11D48), // Deep Rose
+      Color(0xFFD946EF), // Neon Magenta
+      Color(0xFF7C3AED), // Electric Violet
+    ],
+    begin: Alignment.bottomLeft,
+    end: Alignment.topRight,
+  );
+
+  static const LinearGradient violetPinkGradient = LinearGradient(
+    colors: [
+      Color(0xFF7C3AED), // Violet
+      Color(0xFFEC4899), // Pink
+    ],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
+
+  static const LinearGradient violetHeaderGradient = LinearGradient(
+    colors: [
+      Color(0xFF2E1065), // Midnight Plum
+      Color(0xFF4C1D95), // Deep Violet
+    ],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
+
+  static const LinearGradient softPillGradient = LinearGradient(
+    colors: [
+      Color(0xFFFDF2F8), // Soft Pink Tint
+      Color(0xFFF5F3FF), // Soft Violet Tint
+    ],
+    begin: Alignment.centerLeft,
+    end: Alignment.centerRight,
+  );
 
   static ThemeData get lightTheme {
     return ThemeData(
       colorScheme: ColorScheme.fromSeed(
-        seedColor: crimson600,
-        primary: crimson600,
-        secondary: tacticalIndigo,
-        surface: slate50,
+        seedColor: violet600,
+        primary: violet600,
+        secondary: pink500,
+        tertiary: rose500,
+        surface: Colors.white,
       ),
       useMaterial3: true,
       scaffoldBackgroundColor: slate100,
       fontFamily: 'Inter',
       appBarTheme: const AppBarTheme(
-        backgroundColor: crimson700,
+        backgroundColor: violet900,
         foregroundColor: Colors.white,
         elevation: 0,
         centerTitle: false,
@@ -71,14 +146,39 @@ class AppTheme {
         color: Colors.white,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(18),
           side: const BorderSide(color: slate200, width: 1),
         ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: Colors.white,
+        elevation: 3,
+        indicatorColor: violet100,
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return const TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.bold,
+              color: violet700,
+            );
+          }
+          return const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: slate500,
+          );
+        }),
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return const IconThemeData(color: violet700, size: 24);
+          }
+          return const IconThemeData(color: slate500, size: 22);
+        }),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
           ),
           textStyle: const TextStyle(fontWeight: FontWeight.bold),
         ),
@@ -86,4 +186,3 @@ class AppTheme {
     );
   }
 }
-

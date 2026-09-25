@@ -31,8 +31,8 @@ class IotHardwareCard extends StatelessWidget {
         boxShadow: [
           BoxShadow(
             color: isAlert
-                ? AppTheme.crimson500.withOpacity(0.12)
-                : const Color.fromRGBO(15, 23, 42, 0.04),
+                ? AppTheme.pink500.withOpacity(0.18)
+                : AppTheme.violet600.withOpacity(0.04),
             blurRadius: 16,
             offset: const Offset(0, 4),
           ),

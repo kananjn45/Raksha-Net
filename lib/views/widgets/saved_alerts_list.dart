@@ -22,11 +22,11 @@ class SavedAlertsList extends StatelessWidget {
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppTheme.slate200),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: Color.fromRGBO(15, 23, 42, 0.04),
+            color: AppTheme.violet600.withOpacity(0.04),
             blurRadius: 18,
-            offset: Offset(0, 4),
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -40,7 +40,7 @@ class SavedAlertsList extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.history_rounded, size: 18, color: AppTheme.crimson700),
+                  const Icon(Icons.history_rounded, size: 18, color: AppTheme.rose600),
                   const SizedBox(width: 8),
                   const Text(
                     "Incident History & Logs",
@@ -54,15 +54,16 @@ class SavedAlertsList extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                     decoration: BoxDecoration(
-                      color: AppTheme.slate100,
+                      color: AppTheme.violet50,
                       borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppTheme.violet200),
                     ),
                     child: Text(
                       "${savedAlerts.length} Recorded",
                       style: const TextStyle(
                         fontSize: 9.5,
                         fontWeight: FontWeight.w800,
-                        color: AppTheme.slate700,
+                        color: AppTheme.violet700,
                       ),
                     ),
                   ),

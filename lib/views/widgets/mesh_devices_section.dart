@@ -19,11 +19,11 @@ class MeshDevicesSection extends StatelessWidget {
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppTheme.slate200),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: Color.fromRGBO(15, 23, 42, 0.04),
+            color: AppTheme.violet600.withOpacity(0.04),
             blurRadius: 18,
-            offset: Offset(0, 4),
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -51,30 +51,31 @@ class MeshDevicesSection extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFDBEAFE),
+                      color: AppTheme.violet50,
                       borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppTheme.violet200),
                     ),
                     child: Text(
                       "${devices.length} Active",
                       style: const TextStyle(
                         fontSize: 9.5,
                         fontWeight: FontWeight.w800,
-                        color: Color(0xFF1E40AF),
+                        color: AppTheme.violet700,
                       ),
                     ),
                   ),
                 ],
               ),
-              // Radar Ping Dot
+              // Radar Ping Dot with Pink Glow
               Container(
                 width: 8,
                 height: 8,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: const Color(0xFF0EA5E9),
+                  color: AppTheme.pink500,
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFF0EA5E9).withOpacity(0.5),
+                      color: AppTheme.pink500.withOpacity(0.55),
                       blurRadius: 6,
                       spreadRadius: 2,
                     ),

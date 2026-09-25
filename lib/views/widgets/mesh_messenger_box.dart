@@ -20,11 +20,11 @@ class MeshMessengerBox extends StatelessWidget {
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppTheme.slate200),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: Color.fromRGBO(15, 23, 42, 0.04),
+            color: AppTheme.violet600.withOpacity(0.04),
             blurRadius: 18,
-            offset: Offset(0, 4),
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -69,9 +69,9 @@ class MeshMessengerBox extends StatelessWidget {
               children: [
                 _buildCannedPill(
                   label: "📍 Send GPS to Police 112",
-                  bg: AppTheme.slate100,
-                  textColor: AppTheme.slate700,
-                  borderColor: AppTheme.slate300,
+                  bg: AppTheme.violet50,
+                  textColor: AppTheme.violet700,
+                  borderColor: AppTheme.violet200,
                   onTap: () => onSend("📍 Live GPS coordinates shared via mesh for Police 112 dispatch."),
                 ),
                 const SizedBox(width: 6),
@@ -85,9 +85,9 @@ class MeshMessengerBox extends StatelessWidget {
                 const SizedBox(width: 6),
                 _buildCannedPill(
                   label: "🚨 Need immediate intervention!",
-                  bg: AppTheme.crimson50,
-                  textColor: AppTheme.crimson800,
-                  borderColor: AppTheme.crimson100,
+                  bg: AppTheme.pink50,
+                  textColor: AppTheme.rose600,
+                  borderColor: AppTheme.pink200,
                   onTap: () => onSend("🚨 Need immediate intervention! Approaching safe point."),
                 ),
                 const SizedBox(width: 6),

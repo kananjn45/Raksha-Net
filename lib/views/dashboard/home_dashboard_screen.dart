@@ -65,6 +65,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
   double _holdProgress = 0.0;
   bool _isHolding = false;
 
+  // Active navigation tab (0: SOS Defense, 1: Radar HUD, 2: Mesh & IoT, 3: Logs)
+  int _selectedTabIndex = 0;
+
   @override
   void initState() {
     super.initState();
@@ -682,131 +685,483 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
           ? SafeArea(child: _buildPermissionDeniedScreen())
           : Column(
               children: [
-                // Clean TopBar
+                // Clean TopBar with Pink & Violet brand gradient
                 _buildCleanTopBar(),
 
                 // Tactical Hybrid Engine Banner
                 HybridStatusBar(hybridService: _hybridService),
 
-                // Main Scrollable Body
+                // Main Tabbed Body (Clean, Compact, Spacious)
                 Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(14, 14, 14, 30),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // 1. Top Protection Status Card (from Stitch)
-                        _buildProtectionStatusCard(),
-                        const SizedBox(height: 14),
-
-                        // 2. Escalation Countdown / Silent Hop Banner (if active)
-                        EscalationStatusBanner(
-                          hybridService: _hybridService,
-                          onCancelAlert: () {
-                            _hybridService.cancelEscalation();
-                            NotificationService.stopSirenSound();
-                            _iotService.silenceHardware();
-                          },
-                        ),
-
-                        // 3. Central Giant SOS Distress Trigger (Stitch Centerpiece)
-                        _buildCentralSosSection(),
-                        const SizedBox(height: 18),
-
-                        // 4. Quick Emergency Context Chips (2x2 Grid)
-                        _buildEmergencyContextSection(),
-                        const SizedBox(height: 16),
-
-                        // 5. Immediate Deterrents (3-Column Grid: Siren, Call 112, Share Pin)
-                        _buildImmediateDeterrentsSection(),
-                        const SizedBox(height: 16),
-
-                        // 6. GNSS Satellite Location Card
-                        GnssCoordinateCard(
-                          locationData: _currentGnss,
-                          onRefresh: _fetchLiveGnss,
-                        ),
-                        const SizedBox(height: 16),
-
-                        // 7. Tactical Geodesic Radar & Vector HUD
-                        TacticalRadarCompassCard(
-                          targetLat: (_activeTargetAlert?.location['lat'] as num?)?.toDouble() ?? 28.7585,
-                          targetLng: (_activeTargetAlert?.location['lng'] as num?)?.toDouble() ?? 77.1093,
-                          currentLat: _currentGnss?.latitude,
-                          currentLng: _currentGnss?.longitude,
-                          locationName: _activeTargetAlert != null
-                              ? (_activeTargetAlert!.description.isNotEmpty
-                                  ? _activeTargetAlert!.description
-                                  : "Emergency Distress Beacon")
-                              : "Delhi Police 112 Sentinel Anchor",
-                          alertType: _activeTargetAlert?.alertType ?? "ACTIVE SENTINEL",
-                          victimId: _activeTargetAlert?.alertId ?? "POLICE_112_DELHI",
-                          isCooperativeAnchor: (_activeTargetAlert?.gnssAccuracy ?? 0.0) > 50.0,
-                          onRespond: _activeTargetAlert != null
-                              ? () {
-                                  _hybridService.acknowledgeAlert(_activeTargetAlert!.alertId, responderName: "Me (Guardian)");
-                                  _sendCustomChatMessage("I am responding to your distress beacon! Heading to your coordinates now.");
-                                }
-                              : null,
-                        ),
-                        const SizedBox(height: 16),
-
-                        // 8. 3-Tier Adaptive Geofence & Silent Siphon Architecture Legend
-                        _buildGeofenceTriageArchitectureCard(),
-                        const SizedBox(height: 16),
-
-                        // 7. Raksha Smart Wearable Pendant Card (Cleaned up, no dev benches)
-                        IotHardwareCard(
-                          iotService: _iotService,
-                          onSilencePressed: () {
-                            NotificationService.stopSirenSound();
-                            _iotService.silenceHardware();
-                          },
-                        ),
-                        const SizedBox(height: 16),
-
-                        // 8. Nearby Guardians & Responders (Mesh Devices)
-                        MeshDevicesSection(
-                          devices: _meshService.devices,
-                          onDeviceAction: (device) =>
-                              _meshService.inviteOrDisconnect(device),
-                        ),
-                        const SizedBox(height: 16),
-
-                        // 9. Mesh Offline Messenger (Canned Women Safety Pings + Chat)
-                        MeshMessengerBox(
-                          chatMessages: _chatMessages,
-                          controller: _msgController,
-                          onSend: _sendCustomChatMessage,
-                        ),
-                        const SizedBox(height: 16),
-
-                        // 10. Saved Incidents & Delivery Logs
-                        SavedAlertsList(
-                          savedAlerts: _savedAlerts,
-                          onClear: () async {
-                            await HiveStorageService.clearAlerts();
-                            _loadLocalData();
-                          },
-                        ),
-                      ],
-                    ),
+                  child: IndexedStack(
+                    index: _selectedTabIndex,
+                    children: [
+                      _buildSosTab(),
+                      _buildRadarTab(),
+                      _buildMeshTab(),
+                      _buildLogsTab(),
+                    ],
                   ),
                 ),
               ],
             ),
+      bottomNavigationBar: !_permissionsGranted ? null : _buildBottomNavBar(),
     );
   }
 
   // -------------------------------------------------------------
-  // Clean Top Header Bar (from Stitch)
+  // TAB 0: SOS Defense & Emergency Action Cockpit
+  // -------------------------------------------------------------
+  Widget _buildSosTab() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 1. Top Protection Status Card
+          _buildProtectionStatusCard(),
+          const SizedBox(height: 14),
+
+          // 2. Escalation Countdown / Silent Hop Banner (if active)
+          EscalationStatusBanner(
+            hybridService: _hybridService,
+            onCancelAlert: () {
+              _hybridService.cancelEscalation();
+              NotificationService.stopSirenSound();
+              _iotService.silenceHardware();
+            },
+          ),
+
+          // 3. Central Giant SOS Distress Trigger (Hero Centerpiece)
+          _buildCentralSosSection(),
+          const SizedBox(height: 20),
+
+          // 4. Quick Emergency Context Chips (2x2 Grid)
+          _buildEmergencyContextSection(),
+          const SizedBox(height: 16),
+
+          // 5. Immediate Deterrents (3-Column Grid: Siren, Call 112, Share Pin)
+          _buildImmediateDeterrentsSection(),
+          const SizedBox(height: 16),
+
+          // 6. Quick Tab Switcher Hint
+          _buildQuickTabSwitcherHint(),
+        ],
+      ),
+    );
+  }
+
+  // -------------------------------------------------------------
+  // TAB 1: Tactical Radar HUD, Compass & Satellites
+  // -------------------------------------------------------------
+  Widget _buildRadarTab() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 1. GNSS Satellite Location Card
+          GnssCoordinateCard(
+            locationData: _currentGnss,
+            onRefresh: _fetchLiveGnss,
+          ),
+          const SizedBox(height: 16),
+
+          // 2. Tactical Geodesic Radar & Vector HUD
+          TacticalRadarCompassCard(
+            targetLat: (_activeTargetAlert?.location['lat'] as num?)?.toDouble() ?? 28.7585,
+            targetLng: (_activeTargetAlert?.location['lng'] as num?)?.toDouble() ?? 77.1093,
+            currentLat: _currentGnss?.latitude,
+            currentLng: _currentGnss?.longitude,
+            locationName: _activeTargetAlert != null
+                ? (_activeTargetAlert!.description.isNotEmpty
+                    ? _activeTargetAlert!.description
+                    : "Emergency Distress Beacon")
+                : "Delhi Police 112 Sentinel Anchor",
+            alertType: _activeTargetAlert?.alertType ?? "ACTIVE SENTINEL",
+            victimId: _activeTargetAlert?.alertId ?? "POLICE_112_DELHI",
+            isCooperativeAnchor: (_activeTargetAlert?.gnssAccuracy ?? 0.0) > 50.0,
+            onRespond: _activeTargetAlert != null
+                ? () {
+                    _hybridService.acknowledgeAlert(_activeTargetAlert!.alertId, responderName: "Me (Guardian)");
+                    _sendCustomChatMessage("I am responding to your distress beacon! Heading to your coordinates now.");
+                  }
+                : null,
+          ),
+          const SizedBox(height: 16),
+
+          // 3. 3-Tier Adaptive Geofence & Silent Siphon Architecture Legend
+          _buildGeofenceTriageArchitectureCard(),
+        ],
+      ),
+    );
+  }
+
+  // -------------------------------------------------------------
+  // TAB 2: Mesh Network & Wearable IoT Pendant
+  // -------------------------------------------------------------
+  Widget _buildMeshTab() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 1. Raksha Smart Wearable Pendant Card
+          IotHardwareCard(
+            iotService: _iotService,
+            onSilencePressed: () {
+              NotificationService.stopSirenSound();
+              _iotService.silenceHardware();
+            },
+          ),
+          const SizedBox(height: 16),
+
+          // 2. Nearby Guardians & Responders (Mesh Devices)
+          MeshDevicesSection(
+            devices: _meshService.devices,
+            onDeviceAction: (device) =>
+                _meshService.inviteOrDisconnect(device),
+          ),
+          const SizedBox(height: 16),
+
+          // 3. Mesh Offline Messenger (Canned Women Safety Pings + Chat)
+          MeshMessengerBox(
+            chatMessages: _chatMessages,
+            controller: _msgController,
+            onSend: _sendCustomChatMessage,
+          ),
+        ],
+      ),
+    );
+  }
+
+  // -------------------------------------------------------------
+  // TAB 3: Incident History & Cloud Gateway
+  // -------------------------------------------------------------
+  Widget _buildLogsTab() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 1. Cloud Gateway Status Card
+          _buildCloudGatewayCard(),
+          const SizedBox(height: 16),
+
+          // 2. Saved Incidents & Delivery Logs
+          SavedAlertsList(
+            savedAlerts: _savedAlerts,
+            onClear: () async {
+              await HiveStorageService.clearAlerts();
+              _loadLocalData();
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  // -------------------------------------------------------------
+  // Bottom Navigation Bar with Pink & Violet Styling
+  // -------------------------------------------------------------
+  Widget _buildBottomNavBar() {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: const Border(
+          top: BorderSide(color: AppTheme.slate200, width: 1),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: AppTheme.violet600.withOpacity(0.06),
+            blurRadius: 16,
+            offset: const Offset(0, -3),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: NavigationBar(
+          height: 64,
+          elevation: 0,
+          backgroundColor: Colors.white,
+          indicatorColor: AppTheme.violet100,
+          selectedIndex: _selectedTabIndex,
+          onDestinationSelected: (index) {
+            setState(() {
+              _selectedTabIndex = index;
+            });
+          },
+          destinations: [
+            const NavigationDestination(
+              icon: Icon(Icons.shield_outlined),
+              selectedIcon: Icon(Icons.shield_rounded),
+              label: "SOS Defense",
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.explore_outlined),
+              selectedIcon: Icon(Icons.explore_rounded),
+              label: "Radar HUD",
+            ),
+            NavigationDestination(
+              icon: _meshService.connectedCount > 0
+                  ? Badge.count(
+                      count: _meshService.connectedCount,
+                      backgroundColor: AppTheme.meshGreen600,
+                      child: const Icon(Icons.hub_outlined),
+                    )
+                  : const Icon(Icons.hub_outlined),
+              selectedIcon: _meshService.connectedCount > 0
+                  ? Badge.count(
+                      count: _meshService.connectedCount,
+                      backgroundColor: AppTheme.meshGreen600,
+                      child: const Icon(Icons.hub_rounded),
+                    )
+                  : const Icon(Icons.hub_rounded),
+              label: "Mesh & IoT",
+            ),
+            NavigationDestination(
+              icon: _hybridService.pendingOutboxCount > 0
+                  ? Badge.count(
+                      count: _hybridService.pendingOutboxCount,
+                      backgroundColor: AppTheme.rose600,
+                      child: const Icon(Icons.history_toggle_off_rounded),
+                    )
+                  : const Icon(Icons.history_toggle_off_rounded),
+              selectedIcon: _hybridService.pendingOutboxCount > 0
+                  ? Badge.count(
+                      count: _hybridService.pendingOutboxCount,
+                      backgroundColor: AppTheme.rose600,
+                      child: const Icon(Icons.history_rounded),
+                    )
+                  : const Icon(Icons.history_rounded),
+              label: "Logs",
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // -------------------------------------------------------------
+  // Quick Tab Switcher Hint Pill
+  // -------------------------------------------------------------
+  Widget _buildQuickTabSwitcherHint() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppTheme.slate50,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppTheme.slate200),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: const [
+              Icon(Icons.auto_awesome_rounded, size: 15, color: AppTheme.pink500),
+              SizedBox(width: 8),
+              Text(
+                "Tactical Tools",
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.slate700,
+                ),
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              InkWell(
+                onTap: () => setState(() => _selectedTabIndex = 1),
+                borderRadius: BorderRadius.circular(6),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                  child: Row(
+                    children: const [
+                      Icon(Icons.explore_rounded, size: 14, color: AppTheme.violet600),
+                      SizedBox(width: 3),
+                      Text(
+                        "Radar HUD",
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.violet600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              const Text("•", style: TextStyle(color: AppTheme.slate300)),
+              const SizedBox(width: 6),
+              InkWell(
+                onTap: () => setState(() => _selectedTabIndex = 2),
+                borderRadius: BorderRadius.circular(6),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                  child: Row(
+                    children: const [
+                      Icon(Icons.hub_rounded, size: 14, color: AppTheme.pink600),
+                      SizedBox(width: 3),
+                      Text(
+                        "Mesh & IoT",
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.pink600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // -------------------------------------------------------------
+  // Cloud ERSS Gateway Summary Card (Tab 3)
+  // -------------------------------------------------------------
+  Widget _buildCloudGatewayCard() {
+    final isOnline = _hybridService.effectiveOnline;
+    final pendingCount = _hybridService.pendingOutboxCount;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppTheme.slate200),
+        boxShadow: const [
+          BoxShadow(
+            color: Color.fromRGBO(124, 58, 237, 0.04),
+            blurRadius: 16,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: isOnline ? AppTheme.meshGreen50 : AppTheme.pink50,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      isOnline ? Icons.cloud_done_rounded : Icons.cloud_off_rounded,
+                      color: isOnline ? AppTheme.meshGreen600 : AppTheme.pink600,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        "Police 112 Cloud ERSS",
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.slate900,
+                        ),
+                      ),
+                      Text(
+                        isOnline
+                            ? "Connected • Ready to dispatch"
+                            : "Offline Queue • Reconnection autoflush",
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          color: isOnline ? AppTheme.meshGreen700 : AppTheme.slate500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              InkWell(
+                onTap: _triggerFirebaseSync,
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: AppTheme.violet50,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppTheme.violet200),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.sync_rounded, size: 14, color: AppTheme.violet700),
+                      const SizedBox(width: 4),
+                      Text(
+                        _hybridService.isSyncing ? "Syncing..." : "Sync Now",
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.violet700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (pendingCount > 0) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: AppTheme.pink50,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppTheme.pink200),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.outbox_rounded, size: 15, color: AppTheme.pink600),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      "$pendingCount distress beacon(s) queued offline. Dispatches automatically when phone catches signal.",
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        color: AppTheme.pink900,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // -------------------------------------------------------------
+  // Clean Top Header Bar with Pink & Violet Gradient Brand
   // -------------------------------------------------------------
   Widget _buildCleanTopBar() {
     return Container(
       color: Colors.white,
       padding: EdgeInsets.only(
         top: MediaQuery.of(context).padding.top + 8,
-        bottom: 12,
+        bottom: 10,
         left: 16,
         right: 16,
       ),
@@ -816,11 +1171,18 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
           Row(
             children: [
               Container(
-                width: 36,
-                height: 36,
+                width: 38,
+                height: 38,
                 decoration: BoxDecoration(
-                  color: AppTheme.crimson600,
-                  borderRadius: BorderRadius.circular(10),
+                  gradient: AppTheme.violetPinkGradient,
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppTheme.violet600.withOpacity(0.28),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
                 ),
                 child: const Icon(
                   Icons.shield_rounded,
@@ -837,21 +1199,21 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                       Text(
                         "Raksha",
                         style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
                           color: AppTheme.slate900,
                           letterSpacing: -0.3,
                         ),
                       ),
                       SizedBox(width: 6),
-                      Text("•", style: TextStyle(color: AppTheme.slate400)),
+                      Text("•", style: TextStyle(color: AppTheme.slate300)),
                       SizedBox(width: 6),
                       Text(
                         "Women Safety",
                         style: TextStyle(
                           fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.slate500,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.pink600,
                         ),
                       ),
                     ],
@@ -875,7 +1237,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                       ),
                       const SizedBox(width: 5),
                       const Text(
-                        "Offline Mesh Active (0% cellular needed)",
+                        "Zero Cellular Mesh Active",
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w600,
@@ -899,8 +1261,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                       ? Icons.sync_rounded
                       : Icons.cloud_done_rounded,
                   color: _hybridService.isSyncing
-                      ? AppTheme.crimson600
-                      : AppTheme.meshGreen600,
+                      ? AppTheme.pink600
+                      : AppTheme.violet600,
                   size: 22,
                 ),
                 tooltip: "Sync with Emergency Cloud",
@@ -916,22 +1278,22 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
-                    color: AppTheme.crimson50,
+                    color: AppTheme.pink50,
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppTheme.crimson100),
+                    border: Border.all(color: AppTheme.pink200),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: const [
                       Icon(Icons.phone_in_talk_rounded,
-                          size: 13, color: AppTheme.crimson700),
+                          size: 13, color: AppTheme.rose600),
                       SizedBox(width: 4),
                       Text(
-                        "112",
+                        "112 ERSS",
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w900,
-                          color: AppTheme.crimson700,
+                          color: AppTheme.rose600,
                         ),
                       ),
                     ],
@@ -954,11 +1316,11 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppTheme.slate200),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: Color.fromRGBO(15, 23, 42, 0.04),
+            color: AppTheme.violet600.withOpacity(0.04),
             blurRadius: 16,
-            offset: Offset(0, 4),
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -1002,22 +1364,22 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: AppTheme.slate100,
+                  color: AppTheme.violet50,
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppTheme.slate200),
+                  border: Border.all(color: AppTheme.violet200),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: const [
-                    Icon(Icons.devices_rounded,
-                        size: 13, color: AppTheme.tacticalIndigo),
+                    Icon(Icons.cell_wifi_rounded,
+                        size: 13, color: AppTheme.violet700),
                     SizedBox(width: 4),
                     Text(
                       "Zero Net Required",
                       style: TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
-                        color: AppTheme.slate700,
+                        color: AppTheme.violet700,
                       ),
                     ),
                   ],
@@ -1029,7 +1391,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
           Row(
             children: [
               const Icon(Icons.hub_rounded,
-                  size: 18, color: AppTheme.meshGreen600),
+                  size: 18, color: AppTheme.violet600),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -1050,6 +1412,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
             decoration: BoxDecoration(
               color: AppTheme.slate50,
               borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AppTheme.slate200),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1057,7 +1420,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                 Row(
                   children: [
                     const Icon(Icons.watch_rounded,
-                        size: 16, color: AppTheme.tacticalIndigo),
+                        size: 16, color: AppTheme.violet600),
                     const SizedBox(width: 6),
                     Text(
                       _iotService.isConnected
@@ -1109,7 +1472,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                 alignment: Alignment.center,
                 clipBehavior: Clip.none,
                 children: [
-                  // Outer concentric ring 2
+                  // Outer concentric ring 2: Electric Violet wave
                   Transform.scale(
                     scale: 1.0 + (val * 0.38),
                     child: Container(
@@ -1117,13 +1480,13 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                       height: 144,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: AppTheme.crimson500
-                            .withOpacity((1.0 - val) * 0.22),
+                        color: AppTheme.violet500
+                            .withOpacity((1.0 - val) * 0.18),
                       ),
                     ),
                   ),
 
-                  // Outer concentric ring 1
+                  // Outer concentric ring 1: Neon Pink wave
                   Transform.scale(
                     scale: 0.98 + (((val + 0.35) % 1.0) * 0.28),
                     child: Container(
@@ -1131,19 +1494,18 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                       height: 132,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: AppTheme.crimson500.withOpacity(
-                            (1.0 - ((val + 0.35) % 1.0)) * 0.28),
+                        color: AppTheme.pink500.withOpacity(
+                            (1.0 - ((val + 0.35) % 1.0)) * 0.24),
                       ),
                     ),
                   ),
 
-                  // Main Big SOS Circular Button
+                  // Main Big SOS Circular Button with Signature Pink & Violet Gradient
                   GestureDetector(
                     onTapDown: (_) => _startSosHold(),
                     onTapUp: (_) => _resetSosHold(),
                     onTapCancel: () => _resetSosHold(),
                     onTap: () {
-                      // Single tap triggers quick SOS
                       _triggerSOSBroadcast(
                         type: AppConstants.typeHarassment,
                         severity: AppConstants.severityCritical,
@@ -1151,25 +1513,22 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                       );
                     },
                     child: Container(
-                      width: 114,
-                      height: 114,
+                      width: 118,
+                      height: 118,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        gradient: const LinearGradient(
-                          colors: [
-                            Color(0xFFB70011),
-                            Color(0xFFDC2626),
-                            Color(0xFFEF4444),
-                          ],
-                          begin: Alignment.bottomLeft,
-                          end: Alignment.topRight,
-                        ),
+                        gradient: AppTheme.sosGradient,
                         boxShadow: [
                           BoxShadow(
-                            color: const Color(0xFFDC2626).withOpacity(0.45),
-                            blurRadius: 26,
-                            spreadRadius: 2,
-                            offset: const Offset(0, 6),
+                            color: AppTheme.pink500.withOpacity(0.42),
+                            blurRadius: 28,
+                            spreadRadius: 3,
+                            offset: const Offset(0, 8),
+                          ),
+                          BoxShadow(
+                            color: AppTheme.violet600.withOpacity(0.28),
+                            blurRadius: 18,
+                            offset: const Offset(0, 2),
                           ),
                         ],
                       ),
@@ -1179,7 +1538,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                           Text(
                             "SOS",
                             style: TextStyle(
-                              fontSize: 32,
+                              fontSize: 34,
                               fontWeight: FontWeight.w900,
                               color: Colors.white,
                               letterSpacing: -0.5,
@@ -1189,7 +1548,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                             "Hold 2s",
                             style: TextStyle(
                               fontSize: 11,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w700,
                               color: Colors.white70,
                             ),
                           ),
@@ -1205,7 +1564,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
 
         const SizedBox(height: 14),
 
-        // Hold Progress Feedback Line
+        // Hold Progress Feedback Line with Violet to Pink Gradient
         Container(
           width: 180,
           height: 5,
@@ -1219,7 +1578,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
               duration: const Duration(milliseconds: 40),
               width: 180 * _holdProgress,
               decoration: BoxDecoration(
-                color: AppTheme.crimson600,
+                gradient: AppTheme.violetPinkGradient,
                 borderRadius: BorderRadius.circular(10),
               ),
             ),
@@ -1243,7 +1602,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
   }
 
   // -------------------------------------------------------------
-  // 4. Quick Emergency Context Chips (2x2 Grid from Stitch)
+  // 4. Quick Emergency Context Chips (2x2 Grid with Pink/Violet styling)
   // -------------------------------------------------------------
   Widget _buildEmergencyContextSection() {
     return Column(
@@ -1274,7 +1633,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                 icon: Icons.warning_amber_rounded,
                 title: "Stalker / Threat",
                 subtitle: "Urgent escort",
-                iconColor: AppTheme.crimson600,
+                iconColor: AppTheme.rose600,
+                bgColor: AppTheme.pink50,
                 onTap: () => _triggerSOSBroadcast(
                   type: AppConstants.typeStalking,
                   severity: AppConstants.severityHigh,
@@ -1288,7 +1648,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                 icon: Icons.medical_services_rounded,
                 title: "Medical Aid",
                 subtitle: "First aid need",
-                iconColor: const Color(0xFF2563EB),
+                iconColor: AppTheme.violet600,
+                bgColor: AppTheme.violet50,
                 onTap: () => _triggerSOSBroadcast(
                   type: AppConstants.typeMedical,
                   severity: AppConstants.severityCritical,
@@ -1305,8 +1666,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
               child: _buildContextCard(
                 icon: Icons.personal_injury_rounded,
                 title: "Assault / Attack",
-                subtitle: "Immediate intervention",
-                iconColor: const Color(0xFFDC2626),
+                subtitle: "Immediate action",
+                iconColor: AppTheme.pink600,
+                bgColor: AppTheme.pink50,
                 onTap: () => _triggerSOSBroadcast(
                   type: AppConstants.typeHarassment,
                   severity: AppConstants.severityCritical,
@@ -1320,7 +1682,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                 icon: Icons.volume_off_rounded,
                 title: "Silent Mode",
                 subtitle: "Discreet GPS relay",
-                iconColor: AppTheme.slate600,
+                iconColor: AppTheme.violet700,
+                bgColor: AppTheme.violet50,
                 onTap: () => _triggerSOSBroadcast(
                   type: AppConstants.typeSecurity,
                   severity: AppConstants.severityHigh,
@@ -1340,22 +1703,23 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     required String title,
     required String subtitle,
     required Color iconColor,
+    required Color bgColor,
     required VoidCallback onTap,
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(14),
       child: Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(color: AppTheme.slate200),
-          boxShadow: const [
+          boxShadow: [
             BoxShadow(
-              color: Color.fromRGBO(15, 23, 42, 0.03),
+              color: AppTheme.violet600.withOpacity(0.03),
               blurRadius: 8,
-              offset: Offset(0, 2),
+              offset: const Offset(0, 2),
             ),
           ],
         ),
@@ -1365,8 +1729,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
               width: 34,
               height: 34,
               decoration: BoxDecoration(
-                color: iconColor.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(8),
+                color: bgColor,
+                borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(icon, color: iconColor, size: 18),
             ),
@@ -1399,7 +1763,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
   }
 
   // -------------------------------------------------------------
-  // 5. Immediate Deterrents Section (3-Column Grid from Stitch)
+  // 5. Immediate Deterrents Section (3-Column Grid with Pink/Violet styling)
   // -------------------------------------------------------------
   Widget _buildImmediateDeterrentsSection() {
     final isSirenSounding = _iotService.isAlertActive;
@@ -1426,10 +1790,10 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                     : Icons.volume_up_rounded,
                 title: isSirenSounding ? "Silence" : "Siren (105dB)",
                 subtitle: isSirenSounding ? "Stop Alarm" : "Loud Deter",
-                iconColor: AppTheme.crimson600,
+                iconColor: AppTheme.rose600,
                 bgColor: isSirenSounding
-                    ? AppTheme.crimson100
-                    : AppTheme.crimson50,
+                    ? AppTheme.pink100
+                    : AppTheme.pink50,
                 onTap: () {
                   if (isSirenSounding) {
                     NotificationService.stopSirenSound();
@@ -1453,8 +1817,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                 icon: Icons.phone_in_talk_rounded,
                 title: "Call 112",
                 subtitle: "Police ERSS",
-                iconColor: const Color(0xFF2563EB),
-                bgColor: const Color(0xFFEFF6FF),
+                iconColor: AppTheme.violet600,
+                bgColor: AppTheme.violet50,
                 onTap: _showEmergencyNumbersSheet,
               ),
             ),
@@ -1478,7 +1842,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text("📍 Live GNSS Pin broadcasted over mesh and copied!"),
-                      backgroundColor: AppTheme.meshGreen700,
+                      backgroundColor: AppTheme.violet700,
                     ),
                   );
                 },
@@ -1500,18 +1864,18 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(14),
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(color: AppTheme.slate200),
-          boxShadow: const [
+          boxShadow: [
             BoxShadow(
-              color: Color.fromRGBO(15, 23, 42, 0.03),
-              blurRadius: 8,
-              offset: Offset(0, 2),
+              color: AppTheme.violet600.withOpacity(0.04),
+              blurRadius: 10,
+              offset: const Offset(0, 2),
             ),
           ],
         ),
@@ -1522,7 +1886,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
               height: 36,
               decoration: BoxDecoration(
                 color: bgColor,
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(icon, color: iconColor, size: 20),
             ),

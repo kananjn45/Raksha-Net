@@ -53,11 +53,11 @@ class _GnssCoordinateCardState extends State<GnssCoordinateCard> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppTheme.slate200),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: Color.fromRGBO(15, 23, 42, 0.04),
+            color: AppTheme.violet600.withOpacity(0.04),
             blurRadius: 16,
-            offset: Offset(0, 4),
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -71,16 +71,16 @@ class _GnssCoordinateCardState extends State<GnssCoordinateCard> {
               Row(
                 children: [
                   Container(
-                    width: 32,
-                    height: 32,
+                    width: 34,
+                    height: 34,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(8),
+                      color: AppTheme.violet50,
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     child: const Icon(
                       Icons.satellite_alt_rounded,
-                      size: 18,
-                      color: Color(0xFF2563EB),
+                      size: 19,
+                      color: AppTheme.violet600,
                     ),
                   ),
                   const SizedBox(width: 8),

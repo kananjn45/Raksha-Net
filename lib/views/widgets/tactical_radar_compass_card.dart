@@ -93,16 +93,16 @@ class _TacticalRadarCompassCardState extends State<TacticalRadarCompassCard>
 
     switch (triage.zone) {
       case GeofenceZone.localResponder:
-        zoneBgColor = const Color(0xFFFEF2F2);
-        zoneTextColor = AppTheme.crimson600;
-        zoneBorderColor = const Color(0xFFFECACA);
+        zoneBgColor = AppTheme.pink50;
+        zoneTextColor = AppTheme.rose600;
+        zoneBorderColor = AppTheme.pink200;
         zoneBadgeText = "ZONE 1: LOCAL CITIZEN RESPONDER (≤ 500M)";
         zoneIcon = Icons.warning_amber_rounded;
         break;
       case GeofenceZone.silentSiphon:
-        zoneBgColor = AppTheme.tacticalIndigoTint;
-        zoneTextColor = AppTheme.tacticalIndigo;
-        zoneBorderColor = AppTheme.tacticalIndigoBorder;
+        zoneBgColor = AppTheme.violet50;
+        zoneTextColor = AppTheme.violet700;
+        zoneBorderColor = AppTheme.violet200;
         zoneBadgeText = "ZONE 2: SILENT SIPHON (GATEWAY HUNT 500-1500M)";
         zoneIcon = Icons.wifi_find_rounded;
         break;
@@ -120,11 +120,11 @@ class _TacticalRadarCompassCardState extends State<TacticalRadarCompassCard>
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppTheme.slate200),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: Color.fromRGBO(15, 23, 42, 0.04),
+            color: AppTheme.violet600.withOpacity(0.04),
             blurRadius: 18,
-            offset: Offset(0, 4),
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -341,8 +341,8 @@ class _TacticalRadarCompassCardState extends State<TacticalRadarCompassCard>
                             gradient: SweepGradient(
                               colors: [
                                 Colors.transparent,
-                                AppTheme.tacticalIndigo.withOpacity(0.15),
-                                AppTheme.meshGreen500.withOpacity(0.25),
+                                AppTheme.violet600.withOpacity(0.25),
+                                AppTheme.pink500.withOpacity(0.35),
                               ],
                               stops: const [0.0, 0.75, 1.0],
                             ),

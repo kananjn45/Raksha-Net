@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../../core/theme/app_theme.dart';
 
 class MeshMessengerBox extends StatelessWidget {
   final List<Map<String, String>> chatMessages;
@@ -17,83 +19,206 @@ class MeshMessengerBox extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          "💬 Mesh Offline Messenger",
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const SizedBox(height: 6),
+        // Top Header
         Container(
-          height: 110,
-          width: double.infinity,
-          padding: const EdgeInsets.all(8),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: Colors.grey[50],
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: Colors.grey[300]!),
+            color: const Color(0xFFFAFAFB),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFEEEEEE)),
           ),
-          child: chatMessages.isEmpty
-              ? const Center(
-                  child: Text(
-                    "No offline mesh text messages yet. Send a note below!",
-                    style: TextStyle(color: Colors.black45, fontSize: 12),
-                  ),
-                )
-              : ListView.builder(
-                  itemCount: chatMessages.length,
-                  itemBuilder: (context, index) {
-                    final msg = chatMessages[index];
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: RichText(
-                        text: TextSpan(
-                          style: const TextStyle(color: Colors.black87, fontSize: 12),
-                          children: [
-                            TextSpan(
-                              text: "[${msg['time']}] ${msg['sender']}: ",
-                              style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blue),
-                            ),
-                            TextSpan(text: msg['text']),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppTheme.lightBlush,
+                  shape: BoxShape.circle,
                 ),
+                child: const Icon(Icons.forum_outlined, color: AppTheme.primaryBerry, size: 18),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      "Offline Mesh Chat",
+                      style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                        color: AppTheme.textDark,
+                      ),
+                    ),
+                    Text(
+                      "Sends packets directly to nearby phones without SIM or Internet",
+                      style: GoogleFonts.poppins(
+                        fontSize: 11,
+                        color: const Color(0xFF757575),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 10),
+
+        // Expanded Chat Messages Area
+        Expanded(
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFAFAFB),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFEEEEEE)),
+            ),
+            child: chatMessages.isEmpty
+                ? Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(Icons.chat_bubble_outline_rounded, color: Color(0xFFBDBDBD), size: 36),
+                        const SizedBox(height: 8),
+                        Text(
+                          "No messages yet",
+                          style: GoogleFonts.poppins(
+                            color: const Color(0xFF757575),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        Text(
+                          "Type below to broadcast an offline message",
+                          style: GoogleFonts.poppins(
+                            color: const Color(0xFF9E9E9E),
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : ListView.builder(
+                    reverse: true,
+                    itemCount: chatMessages.length,
+                    itemBuilder: (context, index) {
+                      final item = chatMessages[chatMessages.length - 1 - index];
+                      final isMe = item["sender"] == "Me";
+                      return Align(
+                        alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+                        child: Container(
+                          margin: const EdgeInsets.symmetric(vertical: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          constraints: BoxConstraints(
+                            maxWidth: MediaQuery.of(context).size.width * 0.75,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isMe ? AppTheme.primaryBerry : Colors.white,
+                            borderRadius: BorderRadius.only(
+                              topLeft: const Radius.circular(14),
+                              topRight: const Radius.circular(14),
+                              bottomLeft: isMe ? const Radius.circular(14) : Radius.zero,
+                              bottomRight: isMe ? Radius.zero : const Radius.circular(14),
+                            ),
+                            border: isMe ? null : Border.all(color: const Color(0xFFEEEEEE)),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.04),
+                                blurRadius: 4,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            crossAxisAlignment: isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item["sender"] ?? "Unknown",
+                                style: GoogleFonts.poppins(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                  color: isMe ? Colors.white70 : AppTheme.primaryBerry,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                item["text"] ?? "",
+                                style: GoogleFonts.poppins(
+                                  fontSize: 13,
+                                  color: isMe ? Colors.white : AppTheme.textDark,
+                                ),
+                              ),
+                              if (item["time"] != null) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  item["time"]!,
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 9,
+                                    color: isMe ? Colors.white60 : const Color(0xFF9E9E9E),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ),
+        const SizedBox(height: 10),
+
+        // Message Input Row
         Row(
           children: [
             Expanded(
               child: TextField(
                 controller: controller,
-                style: const TextStyle(fontSize: 12),
-                decoration: const InputDecoration(
-                  hintText: "Type offline text message...",
-                  isDense: true,
-                  contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  border: OutlineInputBorder(),
+                style: GoogleFonts.poppins(color: AppTheme.textDark, fontSize: 13),
+                decoration: InputDecoration(
+                  hintText: "Type mesh message...",
+                  hintStyle: GoogleFonts.poppins(color: const Color(0xFF9E9E9E), fontSize: 13),
+                  filled: true,
+                  fillColor: Colors.white,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(24),
+                    borderSide: const BorderSide(color: Color(0xFFE0E0E0)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(24),
+                    borderSide: const BorderSide(color: Color(0xFFE0E0E0)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(24),
+                    borderSide: const BorderSide(color: AppTheme.primaryBerry, width: 1.5),
+                  ),
                 ),
+                onSubmitted: (val) {
+                  if (val.trim().isNotEmpty) {
+                    onSend(val.trim());
+                    controller.clear();
+                  }
+                },
               ),
             ),
-            const SizedBox(width: 6),
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.blue[700],
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            const SizedBox(width: 8),
+            Container(
+              decoration: const BoxDecoration(
+                color: AppTheme.primaryBerry,
+                shape: BoxShape.circle,
               ),
-              onPressed: () {
-                final text = controller.text.trim();
-                if (text.isNotEmpty) {
-                  onSend(text);
-                  controller.clear();
-                }
-              },
-              icon: const Icon(Icons.send, size: 14),
-              label: const Text("Send", style: TextStyle(fontSize: 12)),
+              child: IconButton(
+                icon: const Icon(Icons.send_rounded, color: Colors.white, size: 20),
+                onPressed: () {
+                  if (controller.text.trim().isNotEmpty) {
+                    onSend(controller.text.trim());
+                    controller.clear();
+                  }
+                },
+              ),
             ),
           ],
         ),

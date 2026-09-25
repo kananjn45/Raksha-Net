@@ -8,7 +8,9 @@ class HiveStorageService {
     await Hive.openBox(AppConstants.boxAlerts);
     await Hive.openBox(AppConstants.boxRelayLog);
     await Hive.openBox(AppConstants.boxChatMessages);
+    await Hive.openBox('emergency_contacts');
   }
+
 
   static List<EmergencyAlert> getSavedAlerts() {
     try {
@@ -40,6 +42,15 @@ class HiveStorageService {
 
   static bool isAlertRelayed(String alertId) {
     return Hive.box(AppConstants.boxRelayLog).containsKey(alertId);
+  }
+
+  static bool hasAlert(String alertId) {
+    try {
+      final alertsBox = Hive.box(AppConstants.boxAlerts);
+      return alertsBox.containsKey(alertId);
+    } catch (_) {
+      return false;
+    }
   }
 
   static int getUnsyncedAlertsCount() {
@@ -151,4 +162,44 @@ class HiveStorageService {
       await alertsBox.put(sample.alertId, sample.toJson());
     }
   }
+
+  static List<Map<String, String>> getEmergencyContacts() {
+    try {
+      final box = Hive.box('emergency_contacts');
+      List<Map<String, String>> contacts = [];
+      for (var key in box.keys) {
+        final val = box.get(key);
+        if (val != null && val is Map) {
+          contacts.add(Map<String, String>.from(val));
+        }
+      }
+      if (contacts.isEmpty) {
+        // Default Emergency Contacts
+        return [
+          {'name': 'Police Control Room', 'phone': '112', 'relation': 'National Police'},
+          {'name': 'Women Safety Helpline', 'phone': '1091', 'relation': 'Emergency Cell'},
+        ];
+      }
+      return contacts;
+    } catch (_) {
+      return [
+        {'name': 'Police Control Room', 'phone': '112', 'relation': 'National Police'},
+      ];
+    }
+  }
+
+  static Future<void> saveEmergencyContact(String name, String phone, String relation) async {
+    final box = Hive.box('emergency_contacts');
+    await box.add({
+      'name': name,
+      'phone': phone,
+      'relation': relation,
+    });
+  }
+
+  static Future<void> deleteEmergencyContact(int index) async {
+    final box = Hive.box('emergency_contacts');
+    await box.deleteAt(index);
+  }
 }
+

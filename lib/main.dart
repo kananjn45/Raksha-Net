@@ -30,6 +30,8 @@ class MyApp extends StatelessWidget {
       title: AppConstants.appTitle,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.lightTheme,
+      themeMode: ThemeMode.light,
       home: const HomeDashboardScreen(title: AppConstants.appTitle),
     );
   }

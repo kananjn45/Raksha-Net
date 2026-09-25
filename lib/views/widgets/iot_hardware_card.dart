@@ -19,24 +19,23 @@ class IotHardwareCard extends StatelessWidget {
     final isScanning = iotService.isScanning;
     final isAlert = iotService.isAlertActive;
 
-    Color cardBorderColor = Colors.grey[300]!;
-    Color headerBg = Colors.blueGrey[50]!;
-    if (isAlert) {
-      cardBorderColor = Colors.red[400]!;
-      headerBg = Colors.red[50]!;
-    } else if (isConnected) {
-      cardBorderColor = Colors.green[300]!;
-      headerBg = Colors.green[50]!;
-    }
+    Color cardBorderColor = isAlert
+        ? Colors.redAccent
+        : (isConnected ? Colors.green.withOpacity(0.5) : const Color(0xFF2B3D63));
+    Color headerBg = isAlert
+        ? Colors.red.withOpacity(0.2)
+        : (isConnected ? Colors.green.withOpacity(0.12) : const Color(0xFF1F2E4C));
 
     return Card(
-      elevation: 2,
+      color: const Color(0xFF19243C),
+      elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         side: BorderSide(color: cardBorderColor, width: isAlert ? 2 : 1),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(14),
+
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -306,23 +305,24 @@ class IotHardwareCard extends StatelessWidget {
 
   Widget _buildSensorChip(String label, String pin, bool isActive) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: isActive ? Colors.red[100] : Colors.grey[100],
-        borderRadius: BorderRadius.circular(6),
+        color: isActive ? Colors.red.withOpacity(0.25) : const Color(0xFF131B2E),
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(
-          color: isActive ? Colors.red : Colors.grey[300]!,
+          color: isActive ? Colors.redAccent : const Color(0xFF2B3D63),
           width: isActive ? 1.5 : 1,
         ),
       ),
       child: Text(
         "$label ($pin)",
         style: TextStyle(
-          fontSize: 9.5,
-          fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
-          color: isActive ? Colors.red[900] : Colors.black87,
+          fontSize: 10,
+          fontWeight: isActive ? FontWeight.bold : FontWeight.w500,
+          color: isActive ? Colors.redAccent : Colors.white70,
         ),
       ),
     );
   }
 }
+

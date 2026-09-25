@@ -78,7 +78,6 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
   Widget build(BuildContext context) {
     final devices = widget.iotService.discoveredBleDevices;
     final isScanning = widget.iotService.isScanning;
-    final isConnected = widget.iotService.isConnected;
 
     // Sort devices so Raksha / ESP32 candidates appear at the top
     final sortedDevices = List<ScanResult>.from(devices);

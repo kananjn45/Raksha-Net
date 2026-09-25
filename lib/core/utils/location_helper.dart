@@ -15,4 +15,9 @@ class LocationHelper {
       return {'lat': AppConstants.defaultLat, 'lng': AppConstants.defaultLng};
     }
   }
+
+  static Future<(double, double)> getCurrentLocation() async {
+    final coords = await getCurrentCoordinates();
+    return (coords['lat'] ?? AppConstants.defaultLat, coords['lng'] ?? AppConstants.defaultLng);
+  }
 }

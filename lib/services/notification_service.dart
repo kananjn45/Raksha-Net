@@ -31,6 +31,9 @@ class NotificationService {
     } catch (_) {}
   }
 
+  static Future<void> showLocalAlert({required String title, required String body}) =>
+      showEmergencyNotification(title, body);
+
   static Future<void> playSirenSound() async {
     try {
       await _audioPlayer.play(AssetSource('audio/siren.mp3'));

@@ -7,6 +7,7 @@ class EmergencyAlert {
   final String description;
   final String timestamp;
   int ttlHops;
+  bool isSynced;
 
   EmergencyAlert({
     required this.alertId,
@@ -17,7 +18,14 @@ class EmergencyAlert {
     required this.description,
     required this.timestamp,
     this.ttlHops = 5,
+    this.isSynced = false,
   });
+
+  void decrementHop() {
+    if (ttlHops > 0) {
+      ttlHops--;
+    }
+  }
 
   factory EmergencyAlert.fromJson(Map<String, dynamic> json) {
     return EmergencyAlert(
@@ -32,6 +40,7 @@ class EmergencyAlert {
       description: json['description'] ?? '',
       timestamp: json['timestamp'] ?? '',
       ttlHops: json['ttl_hops'] ?? 5,
+      isSynced: json['is_synced'] ?? false,
     );
   }
 
@@ -45,6 +54,7 @@ class EmergencyAlert {
       'description': description,
       'timestamp': timestamp,
       'ttl_hops': ttlHops,
+      'is_synced': isSynced,
     };
   }
 }

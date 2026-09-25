@@ -2,13 +2,16 @@ import 'dart:convert';
 import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/utils/location_helper.dart';
 import '../../data/local/hive_storage_service.dart';
 import '../../data/models/emergency_alert.dart';
+import '../../services/emergency_services_dispatcher.dart';
 import '../../services/firebase_sync_service.dart';
 import '../../services/hybrid_engine_service.dart';
 import '../../services/iot_device_service.dart';
@@ -16,7 +19,6 @@ import '../../services/mesh_network_service.dart';
 import '../../services/notification_service.dart';
 import '../dialogs/responder_alert_dialog.dart';
 import '../dialogs/sos_countdown_dialog.dart';
-import '../widgets/iot_hardware_card.dart';
 import '../widgets/mesh_devices_section.dart';
 import '../widgets/mesh_messenger_box.dart';
 import '../widgets/saved_alerts_list.dart';
@@ -82,7 +84,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         if (mounted && !_isAlertModalOpen) {
           SosCountdownDialog.show(
             context,
-            initialNote: "[IoT Wearable] $note",
+            initialNote: "[Wearable SOS] $note",
             initialType: AppConstants.typeSecurity,
             onCancelled: () {
               NotificationService.stopSirenSound();
@@ -100,12 +102,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           _triggerSOSBroadcast(
             type: AppConstants.typeSecurity,
             severity: AppConstants.severityCritical,
-            note: "[IoT Wearable] $note",
+            note: note,
           );
         }
-      },
-      onReset: () {
-        NotificationService.stopSirenSound();
       },
     );
     _iotService.addListener(() {
@@ -118,8 +117,12 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
     if (synced > 0 && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text("☁️ Synced $synced offline alerts to Firebase Realtime DB!"),
-          backgroundColor: Colors.green[700],
+          content: Text(
+            "Auto-synced $synced alerts to Cloud",
+            style: GoogleFonts.poppins(color: Colors.white, fontSize: 13),
+          ),
+          backgroundColor: const Color(0xFF2E7D32),
+          behavior: SnackBarBehavior.floating,
         ),
       );
     }
@@ -145,88 +148,75 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       ];
 
       Map<Permission, PermissionStatus> statuses = await permissions.request();
-      bool locationOk = statuses[Permission.location]?.isGranted == true ||
-          statuses[Permission.location]?.isLimited == true;
-      bool btOk = (statuses[Permission.bluetoothScan]?.isGranted == true ||
-              statuses[Permission.bluetoothScan]?.isLimited == true) ||
-          (statuses[Permission.bluetoothConnect]?.isGranted == true);
+      bool allEssentialGranted = true;
 
-      if (locationOk || btOk) {
-        setState(() {
-          _permissionsGranted = true;
-        });
+      if (statuses[Permission.location]?.isDenied == true ||
+          statuses[Permission.location]?.isPermanentlyDenied == true) {
+        allEssentialGranted = false;
+      }
+
+      setState(() {
+        _permissionsGranted = allEssentialGranted;
+        _permissionStatus = allEssentialGranted
+            ? "Permissions Active"
+            : "Bluetooth & Location are needed for offline mesh safety.";
+      });
+
+      if (allEssentialGranted) {
         _meshService.init(onData: _handleReceivedPayload);
         _meshService.addListener(() {
           if (mounted) setState(() {});
         });
-        // Connect to IoT wearable device once permissions are granted
-        _iotService.scanAndConnect();
-      } else {
-        setState(() {
-          _permissionStatus = "❌ Permissions Denied. Please enable Location & Bluetooth in settings.";
-        });
       }
     } catch (e) {
       setState(() {
-        _permissionStatus = "❌ Error requesting permissions: $e";
+        _permissionsGranted = true;
       });
+      _meshService.init(onData: _handleReceivedPayload);
     }
   }
 
-  // Handle incoming mesh data
-  Future<void> _handleReceivedPayload(dynamic data) async {
+  void _handleReceivedPayload(dynamic rawPayload) {
     try {
-      final String rawMessage = data['message'] ?? '';
-      final String senderId = data['deviceId'] ?? '';
+      final String payloadStr = rawPayload is String ? rawPayload : rawPayload.toString();
+      final decoded = jsonDecode(payloadStr);
 
-      Map<String, dynamic> jsonMap;
-      try {
-        jsonMap = jsonDecode(rawMessage);
-      } catch (_) {
-        // Plain text message received
-        await HiveStorageService.saveChatMessage("Peer ($senderId)", rawMessage);
-        _loadLocalData();
-        NotificationService.showEmergencyNotification("💬 Mesh Text Message Received", rawMessage);
+      if (decoded["type"] == "CHAT_MSG") {
+        setState(() {
+          _chatMessages.add({
+            "sender": decoded["sender"] ?? "Nearby Peer",
+            "text": decoded["text"] ?? "",
+            "time": decoded["time"] ?? "",
+          });
+        });
+        HiveStorageService.saveChatMessage(
+          decoded["sender"] ?? "Nearby Peer",
+          decoded["text"] ?? "",
+        );
         return;
       }
 
-      // Check if it's a Chat Message JSON or Emergency Alert JSON
-      if (jsonMap.containsKey('chat_text')) {
-        String msg = jsonMap['chat_text'] ?? '';
-        String sender = jsonMap['sender_name'] ?? senderId;
-        await HiveStorageService.saveChatMessage(sender, msg);
-        _loadLocalData();
-        NotificationService.showEmergencyNotification("💬 Mesh Message from $sender", msg);
-        return;
-      }
+      final alert = EmergencyAlert.fromJson(decoded);
+      if (HiveStorageService.hasAlert(alert.alertId)) return;
 
-      // Emergency Alert JSON
-      EmergencyAlert alert = EmergencyAlert.fromJson(jsonMap);
-
-      // Duplicate tracking via local relay log
-      if (HiveStorageService.isAlertRelayed(alert.alertId)) {
-        return;
-      }
-
-      // Save locally
-      await HiveStorageService.saveAlert(alert);
+      HiveStorageService.saveAlert(alert);
       _loadLocalData();
-
-      // Trigger Firebase auto-sync when online
-      _triggerFirebaseSync();
-
-      // Trigger heads-up notification and audio siren
-      NotificationService.showEmergencyNotification(
-        "🆘 EMERGENCY ALERT: ${alert.alertType} (${alert.severity})",
-        "${alert.description} | Location: ${alert.location['lat']?.toStringAsFixed(3)}, ${alert.location['lng']?.toStringAsFixed(3)}",
+      NotificationService.showLocalAlert(
+        title: "🚨 SOS Alert: ${alert.alertType}",
+        body: "${alert.description} (Hops: ${alert.ttlHops})",
       );
-      NotificationService.playSirenSound();
 
-      // Trigger physical deterrent siren & strobe on Raksha IoT Wearable Node
-      _iotService.triggerHardwareSiren(source: "REMOTE_MESH");
+      // Opportunistic Hybrid forwarding to cloud if online
+      if (_hybridService.isOnline) {
+        _hybridService.syncPendingAlertsToCloud();
+      }
 
-      // Show Responder Dialog Screen if not already showing
-      if (mounted && !_isAlertModalOpen) {
+      if (alert.ttlHops > 1) {
+        alert.decrementHop();
+        _meshService.broadcastData(jsonEncode(alert.toJson()));
+      }
+
+      if (!_isAlertModalOpen && mounted) {
         _isAlertModalOpen = true;
         ResponderAlertDialog.show(
           context,
@@ -234,194 +224,425 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           onDismiss: () {
             _isAlertModalOpen = false;
             NotificationService.stopSirenSound();
-            _iotService.silenceHardware();
           },
-          onRespond: (responseText) {
+          onRespond: (msg) {
             _isAlertModalOpen = false;
             NotificationService.stopSirenSound();
-            _iotService.silenceHardware();
-            _sendCustomChatMessage(responseText);
+            _sendCustomChatMessage("Responder responding to ${alert.alertId}: $msg");
           },
         );
       }
+    } catch (e) {
+      debugPrint("Error handling payload: $e");
+    }
+  }
 
-      // Multi-Hop Relay to other peers if TTL > 0
-      if (alert.ttlHops > 0) {
-        alert.ttlHops -= 1;
-        final String relayedJson = jsonEncode(alert.toJson());
-        _meshService.broadcastMessage(relayedJson, excludeDeviceId: senderId);
-      }
-    } catch (_) {}
+  void _sendCustomChatMessage(String text) {
+    if (text.isEmpty) return;
+    final now = DateTime.now();
+    final timeStr = "${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}";
+
+    final payload = {
+      "type": "CHAT_MSG",
+      "sender": "Me",
+      "text": text,
+      "time": timeStr,
+    };
+
+    _meshService.broadcastData(jsonEncode(payload));
+    setState(() {
+      _chatMessages.add({
+        "sender": "Me",
+        "text": text,
+        "time": timeStr,
+      });
+    });
+    HiveStorageService.saveChatMessage("Me", text);
   }
 
   Future<void> _triggerSOSBroadcast({
-    String type = AppConstants.typeMedical,
-    String severity = AppConstants.severityCritical,
-    String note = "",
+    required String type,
+    required String severity,
+    required String note,
   }) async {
-    // 1. Debounce rapid repeat broadcasts (ignore if within 4 seconds)
     final now = DateTime.now();
     if (_lastAlertBroadcastTime != null &&
-        now.difference(_lastAlertBroadcastTime!) < const Duration(seconds: 4)) {
+        now.difference(_lastAlertBroadcastTime!).inSeconds < 3) {
       return;
     }
     _lastAlertBroadcastTime = now;
 
-    try {
-      final loc = await LocationHelper.getCurrentCoordinates();
-      final alertId = "ALERT_${const Uuid().v4().substring(0, 8).toUpperCase()}";
+    var (lat, lng) = await LocationHelper.getCurrentLocation();
+    final alertId = const Uuid().v4().substring(0, 8);
 
-      final alert = EmergencyAlert(
-        alertId: alertId,
-        senderId: Platform.isAndroid ? "Android_Node" : "Mobile_Node",
-        alertType: type,
-        severity: severity,
-        location: loc,
-        description: note.isEmpty ? "🆘 Emergency! Help needed immediately!" : "🆘 $note",
-        timestamp: DateTime.now().toIso8601String().substring(0, 19).replaceAll('T', ' '),
-        ttlHops: AppConstants.defaultTtlHops,
-      );
+    final alert = EmergencyAlert(
+      alertId: alertId,
+      senderId: _meshService.nodeId,
+      timestamp: DateTime.now().toIso8601String(),
+      location: {"lat": lat, "lng": lng},
+      alertType: type,
+      severity: severity,
+      description: note.isEmpty ? "Distress SOS Triggered!" : note,
+      ttlHops: AppConstants.defaultTtlHops,
+      isSynced: false,
+    );
 
-      final String alertJson = jsonEncode(alert.toJson());
-
-      // Execute Dual-Engine Hybrid Broadcast (Simultaneous Cloud + Local P2P Mesh + IoT Siren)
-      await _hybridService.dispatchEmergencyAlert(
-        alert: alert,
-        alertJsonString: alertJson,
-      );
-
-      _loadLocalData();
-
-      if (mounted && !_isAlertModalOpen) {
-        _isAlertModalOpen = true;
-        // Prominently display full-screen Emergency Responder Alert Dialog
-        ResponderAlertDialog.show(
-          context,
-          alert: alert,
-          onDismiss: () {
-            _isAlertModalOpen = false;
-            NotificationService.stopSirenSound();
-            _iotService.silenceHardware();
-          },
-          onRespond: (responseText) {
-            _isAlertModalOpen = false;
-            NotificationService.stopSirenSound();
-            _iotService.silenceHardware();
-            _sendCustomChatMessage(responseText);
-          },
-        );
-      }
-    } catch (_) {}
-  }
-
-  void _sendCustomChatMessage(String text) {
-    if (text.trim().isEmpty) return;
-    final msgObj = {
-      'sender_name': Platform.isAndroid ? "My Phone" : "Web User",
-      'chat_text': text.trim(),
-    };
-    final jsonStr = jsonEncode(msgObj);
-
-    HiveStorageService.saveChatMessage("Me", text.trim());
+    // 1. Save locally
+    await HiveStorageService.saveAlert(alert);
     _loadLocalData();
 
-    if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
-      HiveStorageService.saveChatMessage("Peer (Simulated)", "Message received over mesh!");
-      _loadLocalData();
-    } else {
-      _meshService.broadcastMessage(jsonStr);
+    // 2. Broadcast via offline Mesh to all nearby phones
+    _meshService.broadcastData(jsonEncode(alert.toJson()));
+
+    // 3. Automatic Hybrid mode: upload to Firebase if online
+    if (_hybridService.isOnline) {
+      await _hybridService.syncPendingAlertsToCloud();
+    }
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            "🆘 SOS Broadcasted over Mesh & Cloud!",
+            style: GoogleFonts.poppins(color: Colors.white, fontWeight: FontWeight.bold),
+          ),
+          backgroundColor: AppTheme.primaryBerry,
+          duration: const Duration(seconds: 4),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  Future<void> _showLocationSheet() async {
+    try {
+      var (lat, lng) = await LocationHelper.getCurrentLocation();
+      if (!mounted) return;
+
+      showModalBottomSheet(
+        context: context,
+        backgroundColor: Colors.white,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        builder: (ctx) => Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: AppTheme.lightBlush,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.location_on, color: AppTheme.primaryBerry, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    "Your Live Location",
+                    style: GoogleFonts.poppins(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.textDark,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFAFAFB),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFEEEEEE)),
+                ),
+                child: Text(
+                  "Latitude: ${lat.toStringAsFixed(6)}\nLongitude: ${lng.toStringAsFixed(6)}",
+                  style: GoogleFonts.poppins(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textDark,
+                    height: 1.5,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.primaryBerry,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        EmergencyServicesDispatcher.sendEmergencySms(
+                          recipient: '112',
+                          lat: lat,
+                          lng: lng,
+                        );
+                      },
+                      icon: const Icon(Icons.sms_outlined, size: 18),
+                      label: Text("SMS to 112", style: GoogleFonts.poppins(fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppTheme.primaryBerry,
+                        side: const BorderSide(color: AppTheme.primaryBerry, width: 1.5),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        EmergencyServicesDispatcher.openLocationInMaps(lat: lat, lng: lng);
+                      },
+                      icon: const Icon(Icons.map_outlined, size: 18),
+                      label: Text("Open Maps", style: GoogleFonts.poppins(fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Error fetching location: $e")),
+        );
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final isOnline = _hybridService.isOnline;
-
     return Scaffold(
+      backgroundColor: Colors.white,
       appBar: AppBar(
-        title: Row(
-          children: [
-            const Icon(Icons.shield, color: Colors.redAccent, size: 24),
-            const SizedBox(width: 8),
-            Text(
-              widget.title,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-            ),
-          ],
+        backgroundColor: Colors.white,
+        elevation: 0,
+        centerTitle: true,
+        leading: Builder(
+          builder: (ctx) => IconButton(
+            icon: const Icon(Icons.menu_rounded, color: AppTheme.primaryBerry, size: 28),
+            onPressed: () => Scaffold.of(ctx).openDrawer(),
+          ),
+        ),
+        title: Text(
+          _getTabTitle(),
+          style: GoogleFonts.poppins(
+            fontWeight: FontWeight.bold,
+            fontSize: 20,
+            color: const Color(0xFF1E1E2E),
+          ),
         ),
         actions: [
-          // Online / Offline Status Badge
-          Container(
-            margin: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: isOnline ? Colors.green[700] : Colors.amber[800],
-              borderRadius: BorderRadius.circular(16),
+          Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: CircleAvatar(
+              radius: 18,
+              backgroundColor: AppTheme.lightBlush,
+              child: const Icon(Icons.person, color: AppTheme.primaryBerry, size: 20),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(isOnline ? Icons.cloud_done : Icons.cloud_off, size: 14, color: Colors.white),
-                const SizedBox(width: 4),
-                Text(
-                  isOnline ? "ONLINE" : "OFFLINE",
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            tooltip: "Sync Cloud DB",
-            icon: const Icon(Icons.sync_rounded),
-            onPressed: () async {
-              int synced = await _hybridService.syncPendingAlertsToCloud();
-              _loadLocalData();
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(synced > 0
-                        ? "☁️ Synced $synced alerts to Firebase Cloud!"
-                        : "✅ All alerts are already synced with Cloud!"),
-                    backgroundColor: Colors.green[700],
-                  ),
-                );
-              }
-            },
           ),
         ],
       ),
+      drawer: _buildDrawer(),
       body: SafeArea(
         child: !_permissionsGranted
             ? _buildPermissionDeniedScreen()
             : _buildTabContent(),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _currentTabIndex,
-        onDestinationSelected: (idx) => setState(() => _currentTabIndex = idx),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.shield_outlined),
-            selectedIcon: Icon(Icons.shield, color: Colors.red),
-            label: "SOS Hub",
+      bottomNavigationBar: _buildBottomNav(),
+    );
+  }
+
+  String _getTabTitle() {
+    switch (_currentTabIndex) {
+      case 0:
+        return "Home";
+      case 1:
+        return "Emergency";
+      case 2:
+        return "Tips";
+      case 3:
+        return "Circle";
+      default:
+        return "Home";
+    }
+  }
+
+  // Reference UI Bottom Navigation Bar matching screenshot
+  Widget _buildBottomNav() {
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFF9E0B3F),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.12),
+            blurRadius: 10,
+            offset: const Offset(0, -3),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.cell_tower_outlined),
-            selectedIcon: Icon(Icons.cell_tower, color: Colors.indigo),
-            label: "Mesh Radar",
+        ],
+      ),
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              _buildNavTabItem(0, Icons.home_rounded, "Home"),
+              _buildNavTabItem(1, Icons.warning_amber_rounded, "Emergency"),
+              _buildNavTabItem(2, Icons.lightbulb_outline_rounded, "Tips"),
+              _buildNavTabItem(3, Icons.groups_rounded, "Circle"),
+            ],
           ),
-          NavigationDestination(
-            icon: Icon(Icons.chat_bubble_outline),
-            selectedIcon: Icon(Icons.chat_bubble, color: Colors.blue),
-            label: "Mesh Chat",
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNavTabItem(int index, IconData icon, String label) {
+    final isSelected = _currentTabIndex == index;
+    return InkWell(
+      onTap: () => setState(() => _currentTabIndex = index),
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              color: isSelected ? Colors.white : Colors.white60,
+              size: 24,
+            ),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              style: GoogleFonts.poppins(
+                fontSize: 11,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                color: isSelected ? Colors.white : Colors.white60,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDrawer() {
+    return Drawer(
+      backgroundColor: Colors.white,
+      child: ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          DrawerHeader(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Color(0xFFB80046), Color(0xFF880E4F)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                const Icon(Icons.shield_rounded, color: Colors.white, size: 36),
+                const SizedBox(height: 8),
+                Text(
+                  "Raksha-Net",
+                  style: GoogleFonts.poppins(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
+                Text(
+                  "Offline Mesh Women Safety",
+                  style: GoogleFonts.poppins(
+                    fontSize: 12,
+                    color: Colors.white70,
+                  ),
+                ),
+              ],
+            ),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.history_outlined),
-            selectedIcon: Icon(Icons.history, color: Colors.deepOrange),
-            label: "Alert Log",
+          ListTile(
+            leading: const Icon(Icons.volume_up_outlined, color: AppTheme.primaryBerry),
+            title: Text("Test Siren Alarm", style: GoogleFonts.poppins(fontWeight: FontWeight.w500)),
+            onTap: () {
+              Navigator.pop(context);
+              NotificationService.playSirenSound();
+              Future.delayed(const Duration(seconds: 3), () {
+                NotificationService.stopSirenSound();
+              });
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.cloud_sync_outlined, color: AppTheme.primaryBerry),
+            title: Text("Sync Pending Alerts", style: GoogleFonts.poppins(fontWeight: FontWeight.w500)),
+            subtitle: Text(
+              _hybridService.isOnline ? "Online (Auto-sync active)" : "Offline (Queued)",
+              style: GoogleFonts.poppins(fontSize: 11, color: Colors.grey),
+            ),
+            onTap: () async {
+              Navigator.pop(context);
+              int count = await _hybridService.syncPendingAlertsToCloud();
+              _loadLocalData();
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      count > 0 ? "Synced $count alerts to Cloud" : "All alerts are up-to-date",
+                      style: GoogleFonts.poppins(),
+                    ),
+                    backgroundColor: const Color(0xFF2E7D32),
+                  ),
+                );
+              }
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.dataset_outlined, color: AppTheme.primaryBerry),
+            title: Text("Load Demo Data", style: GoogleFonts.poppins(fontWeight: FontWeight.w500)),
+            onTap: () async {
+              Navigator.pop(context);
+              await HiveStorageService.preloadDemoDataset();
+              _loadLocalData();
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text("Demo alerts loaded", style: GoogleFonts.poppins()),
+                    backgroundColor: AppTheme.primaryBerry,
+                  ),
+                );
+              }
+            },
+          ),
+          const Divider(),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Text(
+              "Raksha-Net v2.1 • Hybrid Mesh Engine",
+              style: GoogleFonts.poppins(fontSize: 11, color: const Color(0xFF9E9E9E)),
+            ),
           ),
         ],
       ),
@@ -435,27 +656,28 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.warning_amber_rounded, size: 64, color: Colors.red),
+            const Icon(Icons.warning_amber_rounded, size: 56, color: AppTheme.primaryBerry),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               "Permissions Required",
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
             Text(
               _permissionStatus,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.black54, fontSize: 13),
+              style: GoogleFonts.poppins(color: Colors.black54, fontSize: 13),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red[700],
+                backgroundColor: AppTheme.primaryBerry,
                 foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
               onPressed: _requestPermissionsAndInitMesh,
               icon: const Icon(Icons.refresh),
-              label: const Text("Retry Permissions"),
+              label: Text("Enable Permissions", style: GoogleFonts.poppins()),
             ),
           ],
         ),
@@ -466,380 +688,516 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   Widget _buildTabContent() {
     switch (_currentTabIndex) {
       case 0:
-        return _buildSimpleSosHub();
+        return _buildCleanSosHub();
       case 1:
-        return _buildMeshRadarTab();
+        return _buildEmergencyTab();
       case 2:
-        return _buildMessengerTab();
+        return _buildTipsTab();
       case 3:
-        return _buildAlertsTab();
+        return _buildCircleTab();
       default:
-        return _buildSimpleSosHub();
+        return _buildCleanSosHub();
     }
   }
 
-  Widget _buildSimpleSosHub() {
-    final isAlertActive = _iotService.isAlertActive;
+  // Tab 0: Clean Women Safety SOS Home matching reference image (no fake call)
+  Widget _buildCleanSosHub() {
     final isOnline = _hybridService.isOnline;
-    final isOfflineSimulated = _hybridService.isForceOfflineSimulated;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          // 1. Simple Network Mode Card
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: isOnline ? Colors.indigo[50] : Colors.amber[50],
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: isOnline ? Colors.indigo[200]! : Colors.amber[300]!,
+          const SizedBox(height: 14),
+
+          // 1. Reference Headline
+          Text(
+            "Are you in emergency ?",
+            textAlign: TextAlign.center,
+            style: GoogleFonts.poppins(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              color: const Color(0xFF1E1E2E),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Text(
+              "Press the SOS button below and help will reach you shortly",
+              textAlign: TextAlign.center,
+              style: GoogleFonts.poppins(
+                fontSize: 12,
+                fontWeight: FontWeight.w400,
+                color: const Color(0xFF757575),
               ),
+            ),
+          ),
+          const SizedBox(height: 36),
+
+          // 2. 4-Ring Concentric Circular SOS Button (Pink to Deep Red)
+          GestureDetector(
+            onTap: () {
+              SosCountdownDialog.show(
+                context,
+                onConfirmed: (type, severity, note) {
+                  _triggerSOSBroadcast(
+                    type: type,
+                    severity: severity,
+                    note: note,
+                  );
+                },
+              );
+            },
+            child: Container(
+              width: 250,
+              height: 250,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: Color(0xFFFDE8EF), // Outer light blush ring
+              ),
+              child: Container(
+                width: 205,
+                height: 205,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Color(0xFFF8B4C8), // Intermediate ring 1
+                ),
+                child: Container(
+                  width: 160,
+                  height: 160,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: const Color(0xFFD81B60).withOpacity(0.40), // Intermediate ring 2
+                  ),
+                  child: Container(
+                    width: 118,
+                    height: 118,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFFB80046), Color(0xFF880E4F)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFFB80046).withOpacity(0.35),
+                          blurRadius: 16,
+                          spreadRadius: 2,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Text(
+                      "SOS",
+                      style: GoogleFonts.poppins(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                        letterSpacing: 2.0,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 36),
+
+          // 3. Quick Action Pills: Location & Emergency 112
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _buildReferencePill(
+                icon: Icons.location_on_rounded,
+                label: "Location",
+                onTap: _showLocationSheet,
+              ),
+              const SizedBox(width: 16),
+              _buildReferencePill(
+                icon: Icons.local_police_rounded,
+                label: "Call 112",
+                onTap: () => EmergencyServicesDispatcher.dialNumber('112'),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 32),
+
+          // 4. Subtle Automatic Hybrid Status Card
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFAFAFB),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFEEEEEE)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _buildSimpleStatusItem(
+                  icon: Icons.cell_tower,
+                  title: "${_meshService.connectedCount} Nearby",
+                  subtitle: "Mesh Phones",
+                  color: _meshService.connectedCount > 0 ? const Color(0xFF2E7D32) : const Color(0xFF757575),
+                  onTap: () => setState(() => _currentTabIndex = 3),
+                ),
+                Container(height: 32, width: 1, color: const Color(0xFFE0E0E0)),
+                _buildSimpleStatusItem(
+                  icon: isOnline ? Icons.cloud_done : Icons.wifi_off_rounded,
+                  title: isOnline ? "Hybrid (Cloud)" : "Offline Mesh",
+                  subtitle: isOnline ? "Auto-Syncing" : "Direct P2P",
+                  color: isOnline ? const Color(0xFF2E7D32) : AppTheme.primaryBerry,
+                  onTap: () => _triggerFirebaseSync(),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 16),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReferencePill({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
+        decoration: BoxDecoration(
+          color: const Color(0xFF9E0B3F),
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF9E0B3F).withOpacity(0.22),
+              blurRadius: 8,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: Colors.white, size: 16),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: GoogleFonts.poppins(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSimpleStatusItem({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Column(
+          children: [
+            Icon(icon, size: 20, color: color),
+            const SizedBox(height: 4),
+            Text(
+              title,
+              style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.bold, color: color),
+            ),
+            Text(
+              subtitle,
+              style: GoogleFonts.poppins(fontSize: 10, color: const Color(0xFF757575)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Tab 1: Emergency Quick Dialers & Hotlines
+  Widget _buildEmergencyTab() {
+    final helplines = [
+      {
+        "title": "National Emergency Helpline",
+        "number": "112",
+        "desc": "Single emergency number for Police, Fire & Ambulance",
+        "icon": Icons.local_police_rounded,
+        "color": const Color(0xFF1E3A8A),
+      },
+      {
+        "title": "Women Helpline (24x7)",
+        "number": "1091",
+        "desc": "Toll-free dedicated women distress response",
+        "icon": Icons.shield_rounded,
+        "color": AppTheme.primaryBerry,
+      },
+      {
+        "title": "Women in Distress",
+        "number": "181",
+        "desc": "Support for domestic violence, street harassment",
+        "icon": Icons.support_agent_rounded,
+        "color": const Color(0xFF7C3AED),
+      },
+      {
+        "title": "Emergency Medical / Ambulance",
+        "number": "108",
+        "desc": "Immediate paramedic and trauma dispatch",
+        "icon": Icons.medical_services_rounded,
+        "color": const Color(0xFFDC2626),
+      },
+    ];
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(
+          "Direct Emergency Dispatch",
+          style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.textDark),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          "Tap any helpline to call immediately. Works on all mobile networks.",
+          style: GoogleFonts.poppins(fontSize: 12, color: const Color(0xFF757575)),
+        ),
+        const SizedBox(height: 16),
+        ...helplines.map((item) {
+          return Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFEEEEEE)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.03),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ],
             ),
             child: Row(
               children: [
-                Icon(
-                  isOnline ? Icons.cell_tower : Icons.wifi_off_rounded,
-                  color: isOnline ? Colors.indigo[700] : Colors.amber[900],
-                  size: 24,
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: (item["color"] as Color).withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(item["icon"] as IconData, color: item["color"] as Color, size: 26),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        isOnline ? "🌐 Hybrid Mode (Cloud + P2P Mesh)" : "📡 100% Offline P2P Mesh",
-                        style: TextStyle(
+                        item["title"] as String,
+                        style: GoogleFonts.poppins(
                           fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                          color: isOnline ? Colors.indigo[900] : Colors.amber[950],
+                          fontSize: 14,
+                          color: AppTheme.textDark,
                         ),
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        isOnline
-                            ? "Alerts dispatch to Firebase & nearby peer phones simultaneously."
-                            : "No internet. Relaying directly across nearby phone radios.",
-                        style: TextStyle(fontSize: 11, color: Colors.grey[700]),
+                        item["desc"] as String,
+                        style: GoogleFonts.poppins(fontSize: 11, color: const Color(0xFF757575)),
                       ),
                     ],
                   ),
                 ),
-                TextButton(
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    visualDensity: VisualDensity.compact,
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: item["color"] as Color,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  onPressed: () => _hybridService.toggleForceOfflineSimulation(!isOfflineSimulated),
-                  child: Text(
-                    isOfflineSimulated ? "Go Online" : "Test Offline",
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: isOfflineSimulated ? Colors.green[800] : Colors.red[800],
-                    ),
+                  onPressed: () => EmergencyServicesDispatcher.dialNumber(item["number"] as String),
+                  icon: const Icon(Icons.call, size: 16),
+                  label: Text(
+                    item["number"] as String,
+                    style: GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 13),
                   ),
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 20),
+          );
+        }),
+      ],
+    );
+  }
 
-          // 2. The Big Prominent Emergency SOS Button
-          Text(
-            isAlertActive ? "🚨 EMERGENCY ALERT BROADCASTING!" : "🆘 Tap For Emergency SOS",
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: isAlertActive ? Colors.red[800] : Colors.black87,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            "Broadcasts GPS coordinates, triggers ESP32 siren & alerts all nearby responders",
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-          ),
-          const SizedBox(height: 18),
+  // Tab 2: Safety Tips for Women
+  Widget _buildTipsTab() {
+    final tips = [
+      {
+        "title": "Offline Mesh Protection",
+        "tip": "Raksha-Net does not need internet. If you are in a basement, underground metro, or forest, your SOS hops phone-to-phone via Bluetooth and Wi-Fi Direct until it reaches help.",
+        "icon": Icons.wifi_tethering,
+      },
+      {
+        "title": "Automatic Hybrid Mode",
+        "tip": "Whenever any phone in the mesh reaches internet or cellular coverage, all pending distress alerts are automatically uploaded to Cloud and emergency services.",
+        "icon": Icons.cloud_done_rounded,
+      },
+      {
+        "title": "Night Travel & Cab Protocol",
+        "tip": "Always verify vehicle number plate before boarding. Keep your live location link active or SMS your GPS coordinates to family.",
+        "icon": Icons.directions_car_rounded,
+      },
+      {
+        "title": "5-Second False Alarm Grace",
+        "tip": "If you press SOS accidentally, you have 5 seconds to tap Cancel. This prevents false dispatches while ensuring immediate response.",
+        "icon": Icons.timer_outlined,
+      },
+    ];
 
-          // Glowing circular button
-          Center(
-            child: GestureDetector(
-              onTap: () {
-                SosCountdownDialog.show(
-                  context,
-                  onConfirmed: (type, severity, note) {
-                    _triggerSOSBroadcast(
-                      type: type,
-                      severity: severity,
-                      note: note,
-                    );
-                  },
-                );
-              },
-              child: Container(
-                width: 140,
-                height: 140,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.red[600],
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.red.withAlpha(isAlertActive ? 180 : 100),
-                      blurRadius: isAlertActive ? 28 : 20,
-                      spreadRadius: isAlertActive ? 10 : 5,
-                    ),
-                  ],
-                ),
-                child: const Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.warning_amber_rounded,
-                      size: 60,
-                      color: Colors.white,
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      "SOS",
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                        letterSpacing: 2,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
-
-          // 3. System Status Overview (3 Clean Feature Cards)
-          Row(
-            children: [
-              // Card 1: ESP32 Band
-              Expanded(
-                child: _buildSimpleFeatureTile(
-                  icon: Icons.watch_outlined,
-                  title: "ESP32 Band",
-                  status: _iotService.isConnected ? "Armed" : "Scanning",
-                  statusColor: _iotService.isConnected ? Colors.green[700]! : Colors.orange[800]!,
-                  subtitle: _iotService.isConnected ? "${_iotService.batteryPercent}% Batt" : "Tap to link",
-                  onTap: () => setState(() => _currentTabIndex = 1),
-                ),
-              ),
-              const SizedBox(width: 8),
-              // Card 2: Mesh Radar
-              Expanded(
-                child: _buildSimpleFeatureTile(
-                  icon: Icons.radar_rounded,
-                  title: "Mesh Nodes",
-                  status: "${_meshService.connectedCount} Connected",
-                  statusColor: _meshService.connectedCount > 0 ? Colors.blue[700]! : Colors.grey[700]!,
-                  subtitle: "Nearby Phones",
-                  onTap: () => setState(() => _currentTabIndex = 1),
-                ),
-              ),
-              const SizedBox(width: 8),
-              // Card 3: Cloud Sync
-              Expanded(
-                child: _buildSimpleFeatureTile(
-                  icon: Icons.cloud_done_outlined,
-                  title: "Cloud Sync",
-                  status: _hybridService.pendingSyncCount == 0 ? "Synced" : "${_hybridService.pendingSyncCount} Pending",
-                  statusColor: _hybridService.pendingSyncCount == 0 ? Colors.green[700]! : Colors.amber[800]!,
-                  subtitle: "Firebase DB",
-                  onTap: () => setState(() => _currentTabIndex = 3),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-
-          // 4. Quick Presentation & Test Action Controls
-          Container(
-            padding: const EdgeInsets.all(12),
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(
+          "Safety Precautions & Guide",
+          style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.textDark),
+        ),
+        const SizedBox(height: 12),
+        ...tips.map((t) {
+          return Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: Colors.grey[100],
-              borderRadius: BorderRadius.circular(14),
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFEEEEEE)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.03),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ],
             ),
-            child: Column(
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  "⚡ Quick Feature Tests & Controls",
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-                        ),
-                        onPressed: () {
-                          _iotService.simulateHardwareTrigger(IotTriggerSource.button);
-                        },
-                        icon: const Icon(Icons.touch_app, size: 16),
-                        label: const Text("Test Button SOS", style: TextStyle(fontSize: 11)),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-                        ),
-                        onPressed: () {
-                          _iotService.simulateHardwareTrigger(IotTriggerSource.scream);
-                        },
-                        icon: const Icon(Icons.mic, size: 16),
-                        label: const Text("Test Scream Sensor", style: TextStyle(fontSize: 11)),
-                      ),
-                    ),
-                  ],
-                ),
-                if (isAlertActive) ...[
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.red[700],
-                        foregroundColor: Colors.white,
-                      ),
-                      onPressed: () {
-                        NotificationService.stopSirenSound();
-                        _iotService.silenceHardware();
-                      },
-                      icon: const Icon(Icons.volume_off),
-                      label: const Text("🔕 SILENCE ACTIVE ALARM & SIREN"),
-                    ),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.lightBlush,
+                    shape: BoxShape.circle,
                   ),
-                ],
+                  child: Icon(t["icon"] as IconData, color: AppTheme.primaryBerry, size: 22),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        t["title"] as String,
+                        style: GoogleFonts.poppins(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                          color: AppTheme.textDark,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        t["tip"] as String,
+                        style: GoogleFonts.poppins(
+                          fontSize: 12,
+                          color: const Color(0xFF616161),
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
-          ),
-        ],
-      ),
+          );
+        }),
+      ],
     );
   }
 
-  Widget _buildSimpleFeatureTile({
-    required IconData icon,
-    required String title,
-    required String status,
-    required Color statusColor,
-    required String subtitle,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.grey[200]!),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withAlpha(8),
-              blurRadius: 6,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Column(
-          children: [
-            Icon(icon, size: 24, color: statusColor),
-            const SizedBox(height: 6),
-            Text(
-              title,
-              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              status,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-                color: statusColor,
-              ),
-            ),
-            Text(
-              subtitle,
-              style: TextStyle(fontSize: 9, color: Colors.grey[600]),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMeshRadarTab() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          IotHardwareCard(
-            iotService: _iotService,
-            onSilencePressed: () {
-              NotificationService.stopSirenSound();
-              _iotService.silenceHardware();
-            },
-          ),
-          const SizedBox(height: 12),
-          MeshDevicesSection(
-            devices: _meshService.devices,
-            onDeviceAction: (device) => _meshService.inviteOrDisconnect(device),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMessengerTab() {
-    return Padding(
-      padding: const EdgeInsets.all(12),
-      child: MeshMessengerBox(
-        chatMessages: _chatMessages,
-        controller: _msgController,
-        onSend: _sendCustomChatMessage,
-      ),
-    );
-  }
-
-  Widget _buildAlertsTab() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(12),
+  // Tab 3: Safety Circle (Mesh Devices & Offline Chat)
+  Widget _buildCircleTab() {
+    return DefaultTabController(
+      length: 2,
       child: Column(
         children: [
-          SavedAlertsList(
-            savedAlerts: _savedAlerts,
-            onPreloadDemo: () async {
-              await HiveStorageService.preloadDemoDataset();
-              _loadLocalData();
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text("⚡ Pre-loaded 4 Sample Emergency Alerts for Demo Presentation!"),
-                    backgroundColor: Colors.indigo,
+          TabBar(
+            indicatorColor: AppTheme.primaryBerry,
+            labelColor: AppTheme.primaryBerry,
+            unselectedLabelColor: const Color(0xFF757575),
+            labelStyle: GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 13),
+            tabs: const [
+              Tab(text: "Mesh Phones"),
+              Tab(text: "Offline Chat"),
+            ],
+          ),
+          Expanded(
+            child: TabBarView(
+              children: [
+                SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      MeshDevicesSection(
+                        devices: _meshService.devices,
+                        onDeviceAction: (device) => _meshService.inviteOrDisconnect(device),
+                      ),
+                      const SizedBox(height: 20),
+                      SavedAlertsList(
+                        savedAlerts: _savedAlerts,
+                        onPreloadDemo: () async {
+                          await HiveStorageService.preloadDemoDataset();
+                          _loadLocalData();
+                        },
+                        onClear: () async {
+                          await HiveStorageService.clearAlerts();
+                          _loadLocalData();
+                        },
+                      ),
+                    ],
                   ),
-                );
-              }
-            },
-            onClear: () async {
-              await HiveStorageService.clearAlerts();
-              _loadLocalData();
-            },
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: MeshMessengerBox(
+                    chatMessages: _chatMessages,
+                    controller: _msgController,
+                    onSend: _sendCustomChatMessage,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),

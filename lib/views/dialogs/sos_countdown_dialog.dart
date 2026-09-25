@@ -1,6 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import '../../core/constants/app_constants.dart';
+import '../../core/theme/app_theme.dart';
+import '../../services/emergency_services_dispatcher.dart';
+import '../../services/notification_service.dart';
 
 class SosCountdownDialog {
   static void show(
@@ -13,8 +17,12 @@ class SosCountdownDialog {
     String selectedType = initialType;
     String selectedSeverity = AppConstants.severityCritical;
     final noteController = TextEditingController(text: initialNote);
-    int countdown = 10; // 10-second false alarm grace period
+    int countdown = 5; // 5-second false alarm grace period
+    bool dialPoliceAfterDispatch = false;
     Timer? timer;
+
+    // Start warning sound
+    NotificationService.playSirenSound();
 
     showDialog(
       context: context,
@@ -31,19 +39,51 @@ class SosCountdownDialog {
                 t.cancel();
                 Navigator.of(dialogContext).pop();
                 onConfirmed(selectedType, selectedSeverity, noteController.text.trim());
+                if (dialPoliceAfterDispatch) {
+                  EmergencyServicesDispatcher.dialNumber('112');
+                }
               }
             });
 
             return AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              backgroundColor: Colors.white,
+              surfaceTintColor: Colors.transparent,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
+              titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
               title: Row(
                 children: [
-                  const Icon(Icons.warning_amber_rounded, color: Colors.red, size: 30),
-                  const SizedBox(width: 8),
-                  const Expanded(
-                    child: Text(
-                      "🚨 Emergency Triggered",
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppTheme.lightBlush,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.warning_amber_rounded, color: AppTheme.primaryBerry, size: 26),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "Emergency SOS",
+                          style: GoogleFonts.poppins(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: AppTheme.textDark,
+                          ),
+                        ),
+                        Text(
+                          "Broadcasting to Mesh & Cloud",
+                          style: GoogleFonts.poppins(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: const Color(0xFF757575),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -52,119 +92,201 @@ class SosCountdownDialog {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    // False alarm notice banner
                     Container(
-                      padding: const EdgeInsets.all(10),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       decoration: BoxDecoration(
-                        color: Colors.amber[50],
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: Colors.amber[300]!),
+                        color: const Color(0xFFFFF8E1),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFFFE082)),
                       ),
                       child: Row(
                         children: [
-                          Icon(Icons.timer_outlined, color: Colors.amber[900], size: 20),
-                          const SizedBox(width: 8),
+                          const Icon(Icons.timer_outlined, color: Color(0xFFF57F17), size: 20),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              "False Alarm Grace Period: Alert will dispatch in $countdown seconds.",
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.amber[950],
+                              "False Alarm? Tap Cancel below within $countdown seconds to abort.",
+                              style: GoogleFonts.poppins(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: const Color(0xFF5D4037),
                               ),
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 20),
 
                     // Countdown Ring
                     Stack(
                       alignment: Alignment.center,
                       children: [
                         SizedBox(
-                          width: 80,
-                          height: 80,
+                          width: 86,
+                          height: 86,
                           child: CircularProgressIndicator(
-                            value: countdown / 10.0,
-                            strokeWidth: 6,
-                            backgroundColor: Colors.red[100],
-                            valueColor: const AlwaysStoppedAnimation<Color>(Colors.red),
+                            value: countdown / 5.0,
+                            strokeWidth: 7,
+                            backgroundColor: const Color(0xFFFCE4EC),
+                            valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.primaryBerry),
                           ),
                         ),
                         Text(
                           "$countdown",
-                          style: const TextStyle(
-                            fontSize: 32,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.red,
+                          style: GoogleFonts.poppins(
+                            fontSize: 34,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.primaryBerry,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 20),
 
+                    // Incident Category Dropdown
                     DropdownButtonFormField<String>(
                       initialValue: selectedType,
-                      decoration: const InputDecoration(
+                      dropdownColor: Colors.white,
+                      style: GoogleFonts.poppins(color: AppTheme.textDark, fontSize: 13),
+                      decoration: InputDecoration(
                         labelText: "Incident Type",
-                        border: OutlineInputBorder(),
-                        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        labelStyle: GoogleFonts.poppins(color: const Color(0xFF757575), fontSize: 13),
+                        filled: true,
+                        fillColor: const Color(0xFFFAFAFB),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: Color(0xFFE0E0E0)),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: Color(0xFFE0E0E0)),
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       ),
                       items: const [
-                        DropdownMenuItem(value: AppConstants.typeSecurity, child: Text("🚨 Physical Threat / Assault")),
-                        DropdownMenuItem(value: AppConstants.typeMedical, child: Text("🏥 Medical Trauma / Accident")),
-                        DropdownMenuItem(value: AppConstants.typeFire, child: Text("🔥 Fire / Trapped Hazard")),
+                        DropdownMenuItem(
+                          value: AppConstants.typeSecurity,
+                          child: Text("👮 Police / Physical Threat"),
+                        ),
+                        DropdownMenuItem(
+                          value: "WOMEN_SAFETY",
+                          child: Text("🛡️ Women Distress / Harassment"),
+                        ),
+                        DropdownMenuItem(
+                          value: AppConstants.typeMedical,
+                          child: Text("🚑 Medical Emergency / Trauma"),
+                        ),
+                        DropdownMenuItem(
+                          value: AppConstants.typeFire,
+                          child: Text("🔥 Fire / Trapped Hazard"),
+                        ),
                       ],
                       onChanged: (val) {
                         if (val != null) setDialogState(() => selectedType = val);
                       },
                     ),
                     const SizedBox(height: 12),
+
+                    // User note input
                     TextField(
                       controller: noteController,
-                      decoration: const InputDecoration(
-                        hintText: "e.g. Trapped near Block 2 or Need Police",
-                        labelText: "Emergency Note",
-                        border: OutlineInputBorder(),
-                        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      style: GoogleFonts.poppins(color: AppTheme.textDark, fontSize: 13),
+                      decoration: InputDecoration(
+                        hintText: "e.g. Near metro exit, feeling unsafe",
+                        hintStyle: GoogleFonts.poppins(color: const Color(0xFF9E9E9E), fontSize: 12),
+                        labelText: "Optional Note",
+                        labelStyle: GoogleFonts.poppins(color: const Color(0xFF757575), fontSize: 13),
+                        filled: true,
+                        fillColor: const Color(0xFFFAFAFB),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: Color(0xFFE0E0E0)),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: Color(0xFFE0E0E0)),
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       ),
+                    ),
+                    const SizedBox(height: 8),
+
+                    // Quick Dial Police Checkbox
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      visualDensity: VisualDensity.compact,
+                      title: Text(
+                        "Auto-dial Police 112 after dispatch",
+                        style: GoogleFonts.poppins(
+                          color: AppTheme.textDark,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      value: dialPoliceAfterDispatch,
+                      activeColor: AppTheme.primaryBerry,
+                      checkColor: Colors.white,
+                      onChanged: (val) {
+                        setDialogState(() => dialPoliceAfterDispatch = val ?? false);
+                      },
                     ),
                   ],
                 ),
               ),
-              actionsPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               actions: [
-                // Prominent False Alarm Cancel Button
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.green[800],
-                    side: BorderSide(color: Colors.green[700]!, width: 1.5),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  ),
-                  onPressed: () {
-                    timer?.cancel();
-                    Navigator.of(dialogContext).pop();
-                    onCancelled?.call();
-                  },
-                  icon: const Icon(Icons.cancel_outlined, size: 18),
-                  label: const Text("CANCEL (FALSE ALARM)", style: TextStyle(fontWeight: FontWeight.bold)),
-                ),
+                Row(
+                  children: [
+                    // Prominent False Alarm Cancel Button
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF757575),
+                          side: const BorderSide(color: Color(0xFFBDBDBD)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                        onPressed: () {
+                          timer?.cancel();
+                          NotificationService.stopSirenSound();
+                          Navigator.of(dialogContext).pop();
+                          onCancelled?.call();
+                        },
+                        child: Text(
+                          "CANCEL",
+                          style: GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 12),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
 
-                // Urgent Direct Dispatch Now Button
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.red[700],
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  ),
-                  onPressed: () {
-                    timer?.cancel();
-                    Navigator.of(dialogContext).pop();
-                    onConfirmed(selectedType, selectedSeverity, noteController.text.trim());
-                  },
-                  icon: const Icon(Icons.send_rounded, size: 16),
-                  label: const Text("DISPATCH NOW", style: TextStyle(fontWeight: FontWeight.bold)),
+                    // Urgent Direct Dispatch Now Button
+                    Expanded(
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.primaryBerry,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                        onPressed: () {
+                          timer?.cancel();
+                          Navigator.of(dialogContext).pop();
+                          onConfirmed(selectedType, selectedSeverity, noteController.text.trim());
+                          if (dialPoliceAfterDispatch) {
+                            EmergencyServicesDispatcher.dialNumber('112');
+                          }
+                        },
+                        child: Text(
+                          "DISPATCH NOW",
+                          style: GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 12),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             );

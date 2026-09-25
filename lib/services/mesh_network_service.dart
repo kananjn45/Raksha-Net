@@ -17,9 +17,11 @@ class MeshNetworkService extends ChangeNotifier {
   bool _isAdvertising = false;
   bool _isDiscovering = false;
   String _statusMessage = "Starting...";
+  final String _nodeId = "phone_${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}";
 
   Function(dynamic data)? onDataReceived;
 
+  String get nodeId => _nodeId;
   List<Device> get devices => _devices;
   bool get isAdvertising => _isAdvertising;
   bool get isDiscovering => _isDiscovering;
@@ -98,6 +100,8 @@ class MeshNetworkService extends ChangeNotifier {
       _nearbyService?.disconnectPeer(deviceID: device.deviceId);
     }
   }
+
+  int broadcastData(String data) => broadcastMessage(data);
 
   int broadcastMessage(String messageJson, {String? excludeDeviceId}) {
     if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {

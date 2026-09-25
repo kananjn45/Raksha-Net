@@ -21,35 +21,6 @@ subprojects {
     project.layout.buildDirectory.set(subBuildDir)
 }
 
-subprojects {
-    if (project.name == "app") {
-        tasks.whenTaskAdded {
-            if (name == "assembleDebug") {
-                doLast {
-                    try {
-                        val rootApkDir = rootProject.file("../build/app/outputs/flutter-apk")
-                        val targetApk = File(rootApkDir, "app-debug.apk")
-                        rootApkDir.mkdirs()
-                        val candidates = listOf(
-                            file("${project.layout.buildDirectory.get().asFile}/outputs/flutter-apk/app-debug.apk"),
-                            file("${project.layout.buildDirectory.get().asFile}/outputs/apk/debug/app-debug.apk"),
-                            rootProject.file("app/build/outputs/flutter-apk/app-debug.apk"),
-                            rootProject.file("app/build/outputs/apk/debug/app-debug.apk")
-                        )
-                        for (c in candidates) {
-                            if (c.exists() && c.absolutePath != targetApk.absolutePath) {
-                                c.copyTo(targetApk, overwrite = true)
-                                break
-                            }
-                        }
-                    } catch (e: Exception) {
-                        // Ignore
-                    }
-                }
-            }
-        }
-    }
-}
 
 subprojects {
     val subproject = this

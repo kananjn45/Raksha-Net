@@ -191,8 +191,12 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       );
       NotificationService.playSirenSound();
 
-      // Trigger physical deterrent siren & strobe on Raksha IoT Wearable Node
-      _iotService.triggerHardwareSiren(source: "REMOTE_MESH");
+      // Trigger physical deterrent siren & strobe on Raksha IoT Wearable Node and hop ahead via ESP-NOW
+      _iotService.triggerHardwareSiren(
+        source: "REMOTE_MESH",
+        alertId: alert.alertId,
+        ttlHops: alert.ttlHops,
+      );
 
       // Show Responder Dialog Screen if not already showing
       if (mounted && !_isAlertModalOpen) {
@@ -254,8 +258,12 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       await HiveStorageService.saveAlert(alert);
       _loadLocalData();
 
-      // Activate hardware siren on wearable
-      _iotService.triggerHardwareSiren(source: "PHONE_APP");
+      // Activate hardware siren on wearable and hop ahead to other IoT nodes
+      _iotService.triggerHardwareSiren(
+        source: "PHONE_APP",
+        alertId: alert.alertId,
+        ttlHops: alert.ttlHops,
+      );
 
       // Trigger cloud sync
       _triggerFirebaseSync();

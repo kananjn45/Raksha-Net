@@ -112,3 +112,44 @@ The Raksha IoT Node is a compact, body-worn or fixed emergency sentinel powered 
 | Siren Deterrent ACTIVE |
 +------------------------+
 ```
+
+### 5.4 Mesh Moderator & Hop Forwarding Mode (`[MESH RELAY]`)
+```
++------------------------+
+|      MESH RELAY        |
+|------------------------|
+|   >> HOPPED AHEAD <<   |
+| ID: ALT_C912D450       |
+| Hops: 2 | PHONE_MESH   |
++------------------------+
+```
+
+---
+
+## 6. Dual-Mode Mesh: Initiator & Moderator Architecture
+
+The Raksha IoT Node functions concurrently as both an **Initiator** and an autonomous RF **Moderator (Relay Hop)**:
+
+```
+[ Victim Node A ] ────(ESP-NOW Hop 1: 200m)────> [ Moderator Node B ] ────(ESP-NOW Hop 2)────> [ Rescuer Node C ]
+ (Initiator: Button)                                (Relays & Buzzes)                                 │
+         │                                                  │                                          │
+    (BLE Link)                                         (BLE Link)                                  (BLE Link)
+         ▼                                                  ▼                                          ▼
+   [ Phone A ] ═══════════════(P2P Phone Mesh)═════════════> [ Phone B ] ══════════════════════════> [ Phone C ]
+```
+
+1. **Initiator Mode**:
+   - Triggered via physical push button (GPIO 4) or acoustic scream interrupt (GPIO 18).
+   - Generates unique ID (`ALT_<CHIP_ID>_<TIME>`).
+   - Transmits BLE notification to paired phone app.
+   - Broadcasts 41-byte binary packet `RakshaMeshPacket` over **ESP-NOW radio (`FF:FF:FF:FF:FF:FF`)** with $TTL = 3$ hops.
+
+2. **Moderator (Relay Node) Mode**:
+   - Constantly listens on ESP-NOW broadcast channel without requiring Wi-Fi connection.
+   - On packet reception:
+     - **Deduplication**: Checks 16-slot circular ring cache. If packet is already seen or from self, it is immediately discarded.
+     - **Siren & Display**: Activates local buzzer siren and OLED to notify nearby rescuers and bystanders.
+     - **Hop Ahead**: If $TTL > 1$, decrements $TTL = TTL - 1$, inserts random jitter (15–40 ms) to avoid RF collision, and re-broadcasts packet over ESP-NOW to extend radio range by another 200m!
+     - **Phone Bridge**: Forwards alert to paired smartphone via BLE characteristic `beb5483e` so the phone app can trigger emergency UI and relay over the Flutter Nearby mesh.
+

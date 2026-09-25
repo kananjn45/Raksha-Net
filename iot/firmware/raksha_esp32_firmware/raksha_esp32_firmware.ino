@@ -5,10 +5,13 @@
 #include <BLEServer.h>
 #include <BLEUtils.h>
 #include <BLE2902.h>
+#include <WiFi.h>
+#include <esp_now.h>
+#include <esp_idf_version.h>
 
 // ================= PIN DEFINITIONS =================
 #define BUTTON_PIN     4   // D4  - Red SOS Button (INPUT_PULLUP)
-#define SOUND_PIN     18   // D18 - Microphone Digital Out (Scream Sensor)
+#define SOUND_PIN     18   // D18 - Microphone Digital Out (LM393 DO)
 #define BUZZER_PIN    19   // D19 - Deterrent Siren Buzzer
 #define RED_LED_PIN   23   // D23 - Red Emergency LED (Strobe)
 #define GREEN_LED_PIN  5   // D5  - Green Status LED
@@ -33,21 +36,67 @@ BLECharacteristic* pCommandCharacteristic = NULL;
 bool deviceConnected = false;
 bool oldDeviceConnected = false;
 
+// ================= ESP-NOW HARDWARE MESH (MODERATOR & RELAY) =================
+// 41-byte packed radio packet broadcasted directly between ESP32 nodes (up to 200m+)
+typedef struct __attribute__((packed)) {
+  char magic[4];          // "RAKS"
+  char alertId[16];       // e.g. "ALT_C912D450"
+  char eventType[12];     // "SOS" or "RESET"
+  char source[12];        // "BUTTON", "SCREAM", "PHONE_MESH"
+  uint8_t ttlHops;        // Decremented at each node to prevent infinite loops
+  uint32_t senderNodeId;  // Low 32-bits of ESP32 EFuse MAC
+  uint32_t timestamp;     // millis()
+} RakshaMeshPacket;
+
+uint8_t broadcastMac[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+
+// Ring buffer cache to deduplicate alerts and prevent infinite routing loops
+#define SEEN_CACHE_SIZE 16
+String seenAlerts[SEEN_CACHE_SIZE];
+int seenCacheIndex = 0;
+
+bool isAlertSeen(String id) {
+  for (int i = 0; i < SEEN_CACHE_SIZE; i++) {
+    if (seenAlerts[i] == id) return true;
+  }
+  return false;
+}
+
+void markAlertSeen(String id) {
+  seenAlerts[seenCacheIndex] = id;
+  seenCacheIndex = (seenCacheIndex + 1) % SEEN_CACHE_SIZE;
+}
+
 // System States
 bool alertActive = false;
 String alertSource = "NONE";
+String activeAlertId = "";
+int activeHopsLeft = 0;
 unsigned long alertStartTime = 0;
 unsigned long lastResetTime = 0;
 unsigned long micMuteUntil = 0;
 unsigned long lastHeartbeatTime = 0;
+unsigned long lastOledRefreshTime = 0;
 
 int lastButtonState = HIGH;
-volatile bool soundDetected = false;
-volatile unsigned long lastSoundEdge = 0;
+
+// ================= ROCK-SOLID INTERRUPT-DRIVEN ACOUSTIC TRIGGER =================
+volatile bool micTriggered = false;
+volatile unsigned long lastMicInterrupt = 0;
+bool micInterruptAttached = false;
+int micRestLevel = HIGH; // Auto-detected resting voltage
 
 void IRAM_ATTR soundISR() {
-  soundDetected = true;
-  lastSoundEdge = millis();
+  unsigned long now = millis();
+  // Strictly ignore if alert is already active or during 4s post-siren mute window
+  if (alertActive || now < micMuteUntil) {
+    return;
+  }
+  // 120ms acoustic event debounce
+  if (now - lastMicInterrupt > 120) {
+    micTriggered = true;
+    lastMicInterrupt = now;
+  }
 }
 
 // Forward Declarations
@@ -57,7 +106,21 @@ void soundSiren();
 void renderSafeScreen();
 void renderSosScreen(String source);
 void renderRemoteMeshScreen();
+void renderMeshModeratorScreen(String alertId, int hopsLeft, String src);
 void handleCommand(String cmd);
+void broadcastMeshPacket(String alertId, String evType, String src, uint8_t ttlHops);
+void processIncomingMeshPacket(const uint8_t *incomingData, int len);
+
+// ================= ESP-NOW RECEIVE CALLBACKS =================
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
+void onEspNowRecv(const esp_now_recv_info_t *recv_info, const uint8_t *incomingData, int len) {
+  processIncomingMeshPacket(incomingData, len);
+}
+#else
+void onEspNowRecv(const uint8_t *mac, const uint8_t *incomingData, int len) {
+  processIncomingMeshPacket(incomingData, len);
+}
+#endif
 
 // ================= BLE SERVER CALLBACKS =================
 class ServerCallbacks: public BLEServerCallbacks {
@@ -89,11 +152,11 @@ class CommandCallbacks: public BLECharacteristicCallbacks {
 void setup() {
   Serial.begin(115200);
   delay(300);
-  Serial.println("{\"system\":\"Raksha IoT Node v2.0 Starting...\"}");
+  Serial.println("{\"system\":\"Raksha IoT Node v3.2 (Moderator + Initiator + Fixed Mic) Starting...\"}");
 
   // Pin Configuration
   pinMode(BUTTON_PIN, INPUT_PULLUP);
-  pinMode(SOUND_PIN, INPUT);
+  pinMode(SOUND_PIN, INPUT_PULLUP);
   pinMode(BUZZER_PIN, OUTPUT);
   pinMode(RED_LED_PIN, OUTPUT);
   pinMode(GREEN_LED_PIN, OUTPUT);
@@ -109,12 +172,48 @@ void setup() {
     Serial.println("{\"warning\":\"SSD1306 allocation failed\"}");
   }
 
-  // Configure Microphone with Hardware Interrupt (Catches rapid claps and screams)
-  pinMode(SOUND_PIN, INPUT_PULLUP);
-  attachInterrupt(digitalPinToInterrupt(SOUND_PIN), soundISR, CHANGE);
-  Serial.println("{\"status\":\"MIC_INTERRUPT_ARMED\"}");
+  // ================= 1. DETECT RESTING LEVEL & ATTACH HARDWARE INTERRUPT =================
+  delay(100);
+  int highSamples = 0;
+  for (int i = 0; i < 20; i++) {
+    if (digitalRead(SOUND_PIN) == HIGH) highSamples++;
+    delay(5);
+  }
+  micRestLevel = (highSamples >= 10) ? HIGH : LOW;
 
-  // Initialize Bluetooth Low Energy (BLE)
+  // Attach interrupt to CHANGE so ANY acoustic deviation from baseline triggers instantaneously
+  attachInterrupt(digitalPinToInterrupt(SOUND_PIN), soundISR, CHANGE);
+  micInterruptAttached = true;
+  Serial.print("{\"status\":\"MIC_ARMED\",\"pin\":18,\"restLevel\":");
+  Serial.print(micRestLevel);
+  Serial.println(",\"interrupt\":\"ACTIVE\"}");
+
+  // ================= 2. INITIALIZE ESP-NOW RADIO MESH =================
+  WiFi.mode(WIFI_STA);
+  WiFi.disconnect();
+  if (esp_now_init() == ESP_OK) {
+    Serial.println("{\"status\":\"ESP_NOW_MESH_ACTIVE\"}");
+
+    // Register receiver callback
+    #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
+    esp_now_register_recv_cb(onEspNowRecv);
+    #else
+    esp_now_register_recv_cb(esp_now_recv_cb_t(onEspNowRecv));
+    #endif
+
+    // Register broadcast peer (FF:FF:FF:FF:FF:FF)
+    esp_now_peer_info_t peerInfo = {};
+    memcpy(peerInfo.peer_addr, broadcastMac, 6);
+    peerInfo.channel = 0;
+    peerInfo.encrypt = false;
+    if (esp_now_add_peer(&peerInfo) == ESP_OK) {
+      Serial.println("{\"status\":\"ESP_NOW_BROADCAST_READY\"}");
+    }
+  } else {
+    Serial.println("{\"error\":\"ESP_NOW_INIT_FAILED\"}");
+  }
+
+  // ================= 3. INITIALIZE BLE GATT SERVER =================
   BLEDevice::init(DEVICE_NAME);
   pServer = BLEDevice::createServer();
   pServer->setCallbacks(new ServerCallbacks());
@@ -179,11 +278,8 @@ void loop() {
     }
   }
 
-  // 3. READ HARDWARE SENSORS
+  // 3. READ PHYSICAL SOS BUTTON (Tap to Send SOS, Tap to Cancel)
   int currentButton = digitalRead(BUTTON_PIN);
-  int currentSound = digitalRead(SOUND_PIN);
-
-  // 4. BUTTON PRESS (Tap to Send SOS, Tap to Cancel)
   if (currentButton == LOW && lastButtonState == HIGH) {
     delay(50); // Debounce
     if (digitalRead(BUTTON_PIN) == LOW) {
@@ -197,7 +293,7 @@ void loop() {
   }
   lastButtonState = currentButton;
 
-  // 5. ACTIVE SOS STATE (Buzzer Siren & Red LED Strobe)
+  // 4. ACTIVE SOS STATE (Buzzer Siren & Red LED Strobe)
   if (alertActive) {
     soundSiren();
 
@@ -208,69 +304,148 @@ void loop() {
     return;
   }
 
-  // 6. NORMAL MONITORING STATE (Acoustic Scream / Shout / Loud Clap Detection)
+  // 5. NORMAL MONITORING STATE: RE-ARM MIC AFTER MUTE COOLDOWN
   digitalWrite(GREEN_LED_PIN, HIGH);
 
-  if (!alertActive && millis() > micMuteUntil && (millis() - lastResetTime > 3000)) {
-    // Detect either hardware interrupt OR active low comparator signal from LM393
-    bool micActive = (digitalRead(SOUND_PIN) == LOW);
-    if (soundDetected || micActive) {
-      soundDetected = false;
-      triggerAlert("SCREAM");
-      return;
-    }
+  if (!alertActive && millis() > micMuteUntil && !micInterruptAttached) {
+    micTriggered = false;
+    attachInterrupt(digitalPinToInterrupt(SOUND_PIN), soundISR, CHANGE);
+    micInterruptAttached = true;
+    Serial.println("{\"status\":\"MIC_REARMED_POST_COOLDOWN\"}");
   }
 
-  // 7. PERIODIC HEARTBEAT TELEMETRY (Every 5 seconds)
+  // 6. PROCESS ACOUSTIC SCREAM / CLAP TRIGGER
+  if (!alertActive && micTriggered && millis() > micMuteUntil && (millis() - lastResetTime > 3000)) {
+    micTriggered = false;
+    Serial.println("{\"event\":\"ACOUSTIC_DISTRESS_CONFIRMED\"}");
+    triggerAlert("SCREAM");
+    return;
+  }
+
+  // 7. LIVE OLED REFRESH & TELEMETRY (Updates live sensor values in real-time)
+  if (!alertActive && (millis() - lastOledRefreshTime > 250)) {
+    lastOledRefreshTime = millis();
+    renderSafeScreen();
+  }
+
+  // 8. PERIODIC TELEMETRY (Every 5 seconds)
   if (millis() - lastHeartbeatTime > 5000) {
     lastHeartbeatTime = millis();
-    String heartbeat = "{\"event\":\"HEARTBEAT\",\"connected\":" + String(deviceConnected ? "true" : "false") + ",\"mic\":" + String(digitalRead(SOUND_PIN)) + "}";
+    int currentRaw = digitalRead(SOUND_PIN);
+    String heartbeat = "{\"event\":\"HEARTBEAT\",\"connected\":" + String(deviceConnected ? "true" : "false") +
+                       ",\"mesh\":\"ACTIVE\",\"micPin18\":" + String(currentRaw) +
+                       ",\"micRest\":" + String(micRestLevel) +
+                       ",\"micArmed\":" + String(micInterruptAttached ? "true" : "false") + "}";
     Serial.println(heartbeat);
   }
 
-  delay(15);
+  delay(10);
 }
 
-// Process Commands from Phone App (via BLE or Serial)
+// ================= PROCESS COMMANDS (FROM PHONE BLE OR SERIAL) =================
 void handleCommand(String cmd) {
-  cmd.toUpperCase();
-  if (cmd == "SIREN_ON" || cmd == "TRIGGER_SOS" || cmd == "REMOTE_ALERT") {
-    // Sound local siren for remote mesh/phone command.
-    // CRITICAL: DO NOT NOTIFY PHONE BACK WITH SOS_TRIGGERED! (Prevents infinite feedback loop)
-    alertActive = true;
-    alertSource = "REMOTE_MESH";
-    alertStartTime = millis();
-    digitalWrite(GREEN_LED_PIN, LOW);
-    renderRemoteMeshScreen();
-    Serial.println("{\"status\":\"REMOTE_SIREN_ACTIVE\"}");
-  } else if (cmd == "SIREN_OFF" || cmd == "RESET" || cmd == "DISMISS") {
+  cmd.trim();
+  String upper = cmd;
+  upper.toUpperCase();
+
+  if (upper.startsWith("RELAY_SOS:") || upper.startsWith("HOP_SOS:")) {
+    // Format: RELAY_SOS:ALERT_ID:HOPS
+    int firstColon = cmd.indexOf(':');
+    int secondColon = cmd.indexOf(':', firstColon + 1);
+    String id = "ALT_REMOTE";
+    int hops = 2;
+    if (firstColon != -1) {
+      if (secondColon != -1) {
+        id = cmd.substring(firstColon + 1, secondColon);
+        hops = cmd.substring(secondColon + 1).toInt();
+      } else {
+        id = cmd.substring(firstColon + 1);
+      }
+    }
+    if (hops <= 0) hops = 2;
+
+    if (!isAlertSeen(id)) {
+      markAlertSeen(id);
+      alertActive = true;
+      alertSource = "MESH_RELAY";
+      activeAlertId = id;
+      activeHopsLeft = hops;
+      alertStartTime = millis();
+      digitalWrite(GREEN_LED_PIN, LOW);
+      renderMeshModeratorScreen(id, hops, "PHONE");
+      
+      // HOP IT AHEAD to all nearby ESP32 nodes via ESP-NOW broadcast
+      broadcastMeshPacket(id, "SOS", "PHONE_MESH", (uint8_t)hops);
+      Serial.println("{\"event\":\"MESH_HOPPED_FROM_PHONE\",\"alertId\":\"" + id + "\",\"hops\":" + String(hops) + "}");
+    }
+  } else if (upper == "SIREN_ON" || upper == "TRIGGER_SOS" || upper == "REMOTE_ALERT") {
+    // Standard phone siren command: Hop it ahead with generated ID if not seen
+    String defaultId = "ALT_" + String((uint32_t)millis(), HEX);
+    if (!isAlertSeen(defaultId)) {
+      markAlertSeen(defaultId);
+      alertActive = true;
+      alertSource = "REMOTE_MESH";
+      activeAlertId = defaultId;
+      activeHopsLeft = 2;
+      alertStartTime = millis();
+      digitalWrite(GREEN_LED_PIN, LOW);
+      renderRemoteMeshScreen();
+      broadcastMeshPacket(defaultId, "SOS", "PHONE_MESH", 2);
+      Serial.println("{\"status\":\"REMOTE_SIREN_ACTIVE_AND_HOPPED\"}");
+    }
+  } else if (upper == "SIREN_OFF" || upper == "RESET" || upper == "DISMISS") {
     resetAlert();
-  } else if (cmd == "PING") {
-    String pong = "{\"event\":\"PONG\",\"connected\":" + String(deviceConnected ? "true" : "false") + ",\"alertActive\":" + String(alertActive ? "true" : "false") + "}";
+  } else if (upper == "TEST_MIC") {
+    int val = digitalRead(SOUND_PIN);
+    Serial.print("{\"test\":\"MIC_READING\",\"pin18\":");
+    Serial.print(val);
+    Serial.println("}");
+  } else if (upper == "PING") {
+    String pong = "{\"event\":\"PONG\",\"connected\":" + String(deviceConnected ? "true" : "false") +
+                  ",\"alertActive\":" + String(alertActive ? "true" : "false") +
+                  ",\"micPin18\":" + String(digitalRead(SOUND_PIN)) +
+                  ",\"micRest\":" + String(micRestLevel) + "}";
     Serial.println(pong);
   }
 }
 
+// ================= INITIATE LOCAL ALERT (BUTTON OR SCREAM) =================
 void triggerAlert(String source) {
+  // CRITICAL: Immediately detach mic interrupt while siren is blasting so buzzer cannot re-trigger mic!
+  if (micInterruptAttached) {
+    detachInterrupt(digitalPinToInterrupt(SOUND_PIN));
+    micInterruptAttached = false;
+  }
+  micTriggered = false;
+
   alertActive = true;
   alertSource = source;
   alertStartTime = millis();
-  soundDetected = false;
 
   digitalWrite(GREEN_LED_PIN, LOW);
 
+  // Generate globally unique incident ID using ESP32 Hardware MAC
+  uint32_t chipId = (uint32_t)ESP.getEfuseMac();
+  String alertId = "ALT_" + String(chipId, HEX) + "_" + String(millis() % 10000);
+  activeAlertId = alertId;
+  activeHopsLeft = 3;
+  markAlertSeen(alertId);
+
   // Send JSON event over USB Serial
-  String jsonPayload = "{\"event\":\"SOS_TRIGGERED\",\"source\":\"" + source + "\",\"timestamp\":" + String(millis()) + "}";
+  String jsonPayload = "{\"event\":\"SOS_TRIGGERED\",\"alertId\":\"" + alertId + "\",\"source\":\"" + source + "\",\"timestamp\":" + String(millis()) + "}";
   Serial.println(jsonPayload);
 
-  // Send BLE Notification to Mobile App ONLY for local triggers (Button or Scream)
-  // NEVER for remote mesh commands, preventing phone ping-pong storms!
+  // Send BLE Notification to Mobile App ONLY for local triggers
   if (pAlertCharacteristic != NULL && (source == "BUTTON" || source == "SCREAM")) {
     pAlertCharacteristic->setValue(jsonPayload.c_str());
     pAlertCharacteristic->notify();
     delay(10);
     pAlertCharacteristic->notify();
   }
+
+  // ================= BROADCAST OVER ESP-NOW RADIO (1st Hop) =================
+  broadcastMeshPacket(alertId, "SOS", source, 3);
+  Serial.println("{\"event\":\"MESH_INITIATED\",\"alertId\":\"" + alertId + "\",\"initialHops\":3}");
 
   // Update OLED Display
   if (source == "REMOTE_MESH") {
@@ -280,12 +455,92 @@ void triggerAlert(String source) {
   }
 }
 
+// ================= ESP-NOW PACKET PARSER & MODERATOR RELAY =================
+void processIncomingMeshPacket(const uint8_t *incomingData, int len) {
+  if (len != sizeof(RakshaMeshPacket)) return;
+
+  RakshaMeshPacket packet;
+  memcpy(&packet, incomingData, sizeof(packet));
+
+  // Verify packet protocol magic
+  if (strncmp(packet.magic, "RAKS", 4) != 0) return;
+
+  String id = String(packet.alertId);
+  String evType = String(packet.eventType);
+  String src = String(packet.source);
+  uint8_t hops = packet.ttlHops;
+
+  // Deduplication check: drop packet if already processed or originated from self
+  if (isAlertSeen(id)) {
+    return;
+  }
+  markAlertSeen(id);
+
+  if (evType == "RESET") {
+    Serial.println("{\"event\":\"MESH_RELAY_RESET\",\"alertId\":\"" + id + "\"}");
+    resetAlert();
+    if (hops > 1) {
+      delay(random(10, 30));
+      broadcastMeshPacket(id, "RESET", src, hops - 1);
+    }
+    return;
+  }
+
+  if (evType == "SOS") {
+    Serial.println("{\"event\":\"MESH_RELAY_RECEIVED\",\"alertId\":\"" + id + "\",\"hopsIn\":" + String(hops) + ",\"src\":\"" + src + "\"}");
+
+    // ================= ACT AS MODERATOR =================
+    // 1. Activate local deterrent siren & LED strobe
+    alertActive = true;
+    alertSource = "MESH_RELAY";
+    activeAlertId = id;
+    activeHopsLeft = (hops > 0) ? (hops - 1) : 0;
+    alertStartTime = millis();
+    digitalWrite(GREEN_LED_PIN, LOW);
+    renderMeshModeratorScreen(id, activeHopsLeft, src);
+
+    // 2. Notify Paired Phone App via BLE Characteristic & Serial
+    String notifyPayload = "{\"event\":\"SOS_TRIGGERED\",\"alertId\":\"" + id + "\",\"source\":\"MESH_RELAY\",\"hopsLeft\":" + String(activeHopsLeft) + "}";
+    if (pAlertCharacteristic != NULL && deviceConnected) {
+      pAlertCharacteristic->setValue(notifyPayload.c_str());
+      pAlertCharacteristic->notify();
+    }
+    Serial.println(notifyPayload);
+
+    // 3. HOP IT AHEAD to another device if remaining hops > 1
+    if (hops > 1) {
+      uint8_t nextHops = hops - 1;
+      delay(random(15, 40)); // Random jitter to prevent radio packet collision
+      broadcastMeshPacket(id, "SOS", src, nextHops);
+      Serial.println("{\"event\":\"MESH_HOPPED_AHEAD\",\"alertId\":\"" + id + "\",\"hopsRemaining\":" + String(nextHops) + "}");
+    } else {
+      Serial.println("{\"event\":\"MESH_HOP_TERMINATED_TTL0\",\"alertId\":\"" + id + "\"}");
+    }
+  }
+}
+
+// Broadcast packet to all ESP32 nodes within radio range
+void broadcastMeshPacket(String alertId, String evType, String src, uint8_t ttlHops) {
+  RakshaMeshPacket packet;
+  memset(&packet, 0, sizeof(packet));
+  strncpy(packet.magic, "RAKS", 4);
+  strncpy(packet.alertId, alertId.c_str(), sizeof(packet.alertId) - 1);
+  strncpy(packet.eventType, evType.c_str(), sizeof(packet.eventType) - 1);
+  strncpy(packet.source, src.c_str(), sizeof(packet.source) - 1);
+  packet.ttlHops = ttlHops;
+  packet.senderNodeId = (uint32_t)ESP.getEfuseMac();
+  packet.timestamp = millis();
+
+  esp_now_send(broadcastMac, (uint8_t *)&packet, sizeof(packet));
+}
+
 void resetAlert() {
   alertActive = false;
   alertSource = "NONE";
+  activeAlertId = "";
   lastResetTime = millis();
   micMuteUntil = millis() + 4000; // 4 second mute so buzzer cutoff does NOT re-trigger mic!
-  soundDetected = false;
+  micTriggered = false;
 
   digitalWrite(BUZZER_PIN, LOW);
   digitalWrite(RED_LED_PIN, LOW);
@@ -299,6 +554,14 @@ void resetAlert() {
   if (pAlertCharacteristic != NULL) {
     pAlertCharacteristic->setValue(resetPayload.c_str());
     pAlertCharacteristic->notify();
+  }
+
+  // Also broadcast RESET packet via ESP-NOW so nearby moderator nodes that were alarmed can reset too!
+  uint32_t chipId = (uint32_t)ESP.getEfuseMac();
+  String resetId = "RST_" + String(chipId, HEX) + "_" + String(millis() % 10000);
+  if (!isAlertSeen(resetId)) {
+    markAlertSeen(resetId);
+    broadcastMeshPacket(resetId, "RESET", "LOCAL", 2);
   }
 
   delay(40); // Power rail stabilization
@@ -318,58 +581,98 @@ void soundSiren() {
   }
 }
 
-// LARGE, CLEAN SAFE SCREEN
+// LARGE, CLEAN SAFE SCREEN WITH LIVE SENSOR DIAGNOSTIC
 void renderSafeScreen() {
   display.clearDisplay();
   display.setTextColor(SSD1306_WHITE);
 
   // Header: RAKSHA IoT
   display.setTextSize(2);
-  display.setCursor(8, 6);
+  display.setCursor(6, 2);
   display.println("RAKSHA IoT");
 
-  display.drawLine(4, 26, 124, 26, SSD1306_WHITE);
+  display.drawLine(4, 20, 124, 20, SSD1306_WHITE);
 
-  // Status: [SAFE]
-  display.setTextSize(2);
-  display.setCursor(28, 32);
-  display.println("[SAFE]");
-
-  // Footer: BLE and Mic Status
+  // Status: [SAFE - MESH ON]
   display.setTextSize(1);
-  display.setCursor(6, 52);
+  display.setCursor(6, 24);
+  display.println("[SAFE - MESH ARMED]");
+
+  // Connection & Mesh Status
+  display.setCursor(6, 36);
   display.print(deviceConnected ? "BLE: LINKED" : "BLE: READY");
-  display.setCursor(76, 52);
-  display.print(digitalRead(SOUND_PIN) == LOW ? "MIC: TRIG!" : "MIC: ARMED");
+  display.print(" | RF: ON");
+
+  // LIVE MICROPHONE HARDWARE MONITOR
+  display.setCursor(6, 48);
+  int raw = digitalRead(SOUND_PIN);
+  display.print("MIC D18: ");
+  display.print(raw == HIGH ? "HIGH " : "LOW  ");
+
+  display.setCursor(6, 56);
+  if (raw != micRestLevel) {
+    display.print(">> SOUND DETECTED! <<");
+  } else {
+    display.print("STATUS: READY / ARMED");
+  }
 
   display.display();
 }
 
-// LARGE, CLEAN SOS SENT SCREEN
+// LARGE, CLEAN SOS SENT SCREEN (Initiator Mode)
 void renderSosScreen(String source) {
   display.clearDisplay();
   display.setTextColor(SSD1306_WHITE);
 
-  // Header: RAKSHA
+  // Header: EMERGENCY
   display.setTextSize(2);
-  display.setCursor(26, 4);
+  display.setCursor(10, 4);
   display.println("EMERGENCY");
 
   display.drawLine(4, 22, 124, 22, SSD1306_WHITE);
 
-  // Status: [SOS SENT]
-  display.setTextSize(2);
-  display.setCursor(6, 28);
-  display.println("[SOS SENT]");
-
-  // Trigger Source Detail
+  // Status: [SOS SENT & HOPPED]
   display.setTextSize(1);
-  display.setCursor(4, 48);
+  display.setCursor(6, 28);
+  display.println(">> SOS BROADCAST <<");
+
+  display.setCursor(4, 40);
   if (source == "SCREAM") {
     display.print("SRC: SCREAM DETECTED");
   } else {
     display.print("SRC: PHYSICAL BUTTON");
   }
+
+  display.setCursor(4, 52);
+  display.print("HOP: 1 -> RF MESH ON");
+
+  display.display();
+}
+
+// MESH MODERATOR SCREEN (Hopping Ahead to Next Device)
+void renderMeshModeratorScreen(String alertId, int hopsLeft, String src) {
+  display.clearDisplay();
+  display.setTextColor(SSD1306_WHITE);
+
+  display.setTextSize(2);
+  display.setCursor(6, 4);
+  display.println("MESH RELAY");
+
+  display.drawLine(4, 22, 124, 22, SSD1306_WHITE);
+
+  display.setTextSize(1);
+  display.setCursor(6, 28);
+  display.println(">> HOPPED AHEAD <<");
+
+  display.setCursor(4, 40);
+  display.print("ID: ");
+  display.println(alertId.length() > 14 ? alertId.substring(0, 14) : alertId);
+
+  display.setCursor(4, 52);
+  display.print("Hops: ");
+  display.print(hopsLeft);
+  display.print(" | ");
+  display.print(src);
 
   display.display();
 }

@@ -442,8 +442,15 @@ class IotDeviceService extends ChangeNotifier {
           return;
         }
 
-        if (event == "SOS_TRIGGERED" || event == "ALERT" || event == "EMERGENCY") {
-          if (src.contains("SCREAM") || src.contains("MIC")) {
+        if (event == "SOS_TRIGGERED" || event == "ALERT" || event == "EMERGENCY" || event == "MESH_RELAY") {
+          if (src.contains("MESH_RELAY") || src.contains("HOP")) {
+            final alertId = data['alertId'] ?? 'ALERT';
+            final hopsLeft = data['hopsLeft'] ?? 0;
+            handleHardwareTrigger(
+              IotTriggerSource.remoteMesh,
+              "🚨 Radio Mesh Hop received from nearby IoT Sentinel Node ($alertId, Hops left: $hopsLeft)",
+            );
+          } else if (src.contains("SCREAM") || src.contains("MIC")) {
             handleHardwareTrigger(
               IotTriggerSource.scream,
               "High decibel acoustic distress detected by Raksha wearable microphone",
@@ -530,18 +537,27 @@ class IotDeviceService extends ChangeNotifier {
     onHardwareSosTriggered?.call(source, note);
   }
 
-  /// Mobile app commands hardware to sound its physical siren & strobe
+  /// Mobile app commands hardware to sound its physical siren & strobe and hop ahead via ESP-NOW
   /// (e.g. When a mesh alert is received from a peer, or app user triggers SOS)
-  void triggerHardwareSiren({String source = "REMOTE_MESH"}) {
+  void triggerHardwareSiren({
+    String source = "REMOTE_MESH",
+    String? alertId,
+    int ttlHops = 3,
+  }) {
     _isAlertActive = true;
     _lastTriggerSource = IotTriggerSource.remoteMesh;
     _lastEventTime = DateTime.now();
-    _log("📢 Transmitting command 'SIREN_ON' to ESP32: Buzzer & Red Strobe ACTIVE.");
+
+    final cmd = alertId != null
+        ? "RELAY_SOS:$alertId:$ttlHops\n"
+        : "SIREN_ON\n";
+
+    _log("📢 Transmitting command '$cmd' to ESP32: Siren & Mesh Hop ACTIVE.");
 
     // Send command via BLE
     if (_commandCharacteristic != null) {
       try {
-        _commandCharacteristic!.write(utf8.encode("SIREN_ON\n"), withoutResponse: true);
+        _commandCharacteristic!.write(utf8.encode(cmd), withoutResponse: true);
       } catch (e) {
         _log("BLE write error: $e");
       }
@@ -550,7 +566,7 @@ class IotDeviceService extends ChangeNotifier {
     // Send command via USB Cable TCP Bridge
     if (_connectedTcpClient != null) {
       try {
-        _connectedTcpClient!.write("SIREN_ON\n");
+        _connectedTcpClient!.write(cmd);
       } catch (_) {}
     }
 

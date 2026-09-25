@@ -3,12 +3,16 @@ package com.nankai.flutter_nearby_connections
 import android.app.Activity
 import android.content.*
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.Log
 import androidx.annotation.NonNull
 import androidx.core.content.ContextCompat.startForegroundService
 import com.google.android.gms.nearby.Nearby
+import com.google.android.gms.nearby.connection.AdvertisingOptions
 import com.google.android.gms.nearby.connection.ConnectionsClient
+import com.google.android.gms.nearby.connection.DiscoveryOptions
 import com.google.android.gms.nearby.connection.Strategy
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
@@ -17,10 +21,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler
 import io.flutter.plugin.common.MethodChannel.Result
-// import removed for Flutter v2 embedding
 import java.lang.Exception
-import kotlin.system.exitProcess
-
 
 const val SERVICE_ID = "flutter_nearby_connections"
 
@@ -53,7 +54,6 @@ class FlutterNearbyConnectionsPlugin : FlutterPlugin, MethodCallHandler, Activit
     private lateinit var strategy: Strategy
     private lateinit var connectionsClient: ConnectionsClient
     private lateinit var serviceBindManager: ServiceBindManager
-    private var isBind = false
 
     override fun onAttachedToEngine(@NonNull flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
         channel = MethodChannel(flutterPluginBinding.flutterEngine.dartExecutor, viewTypeId)
@@ -62,9 +62,6 @@ class FlutterNearbyConnectionsPlugin : FlutterPlugin, MethodCallHandler, Activit
 
     companion object {
         private const val viewTypeId = "flutter_nearby_connections"
-
-        // // // // // // // // // // // // // // // // // @JvmStatic
-        /* registerWith removed for Flutter v2 */
     }
 
     override fun onMethodCall(@NonNull call: MethodCall, @NonNull result: Result) {
@@ -74,7 +71,11 @@ class FlutterNearbyConnectionsPlugin : FlutterPlugin, MethodCallHandler, Activit
                 callbackUtils = CallbackUtils(channel, activity)
                 connectionsClient = Nearby.getConnectionsClient(activity)
                 serviceBindManager = ServiceBindManager(activity, channel, callbackUtils)
-                serviceBindManager.bindService()
+                try {
+                    serviceBindManager.bindService()
+                } catch (e: Exception) {
+                    Log.e("nearby_connections", "bindService failed: ${e.message}")
+                }
 
                 localDeviceName = if (call.argument<String>("deviceName").isNullOrEmpty())
                     Build.MANUFACTURER + " " + Build.MODEL
@@ -87,25 +88,60 @@ class FlutterNearbyConnectionsPlugin : FlutterPlugin, MethodCallHandler, Activit
                     else -> Strategy.P2P_POINT_TO_POINT
                 }
 
+                // Immediately trigger NEARBY_RUNNING on main thread handler so Dart callback executes without hanging
+                Handler(Looper.getMainLooper()).post {
+                    try {
+                        channel.invokeMethod(NEARBY_RUNNING, true)
+                    } catch (e: Exception) {
+                        Log.e("nearby_connections", "invokeMethod NEARBY_RUNNING error: ${e.message}")
+                    }
+                }
+
                 locationHelper?.requestLocationPermission(result)
             }
             startAdvertisingPeer -> {
                 Log.d("nearby_connections", "startAdvertisingPeer")
-                serviceBindManager.mService?.startAdvertising(strategy, localDeviceName)
+                if (serviceBindManager.mService != null) {
+                    serviceBindManager.mService?.startAdvertising(strategy, localDeviceName)
+                } else {
+                    try {
+                        connectionsClient.startAdvertising(
+                            localDeviceName, SERVICE_ID, callbackUtils.connectionLifecycleCallback,
+                            AdvertisingOptions.Builder().setStrategy(strategy).build()
+                        )
+                    } catch (e: Exception) {
+                        Log.e("nearby_connections", "startAdvertising direct error: ${e.message}")
+                    }
+                }
+                result.success(true)
             }
             startBrowsingForPeers -> {
                 Log.d("nearby_connections", "startBrowsingForPeers")
-                serviceBindManager.mService?.startDiscovery(strategy)
+                if (serviceBindManager.mService != null) {
+                    serviceBindManager.mService?.startDiscovery(strategy)
+                } else {
+                    try {
+                        connectionsClient.startDiscovery(
+                            SERVICE_ID, callbackUtils.endpointDiscoveryCallback,
+                            DiscoveryOptions.Builder().setStrategy(strategy).build()
+                        )
+                    } catch (e: Exception) {
+                        Log.e("nearby_connections", "startDiscovery direct error: ${e.message}")
+                    }
+                }
+                result.success(true)
             }
             stopAdvertisingPeer -> {
                 Log.d("nearby_connections", "stopAdvertisingPeer")
                 serviceBindManager.mService?.stopAdvertising()
+                try { connectionsClient.stopAdvertising() } catch (e: Exception) {}
                 serviceBindManager.unbindService()
                 result.success(true)
             }
             stopBrowsingForPeers -> {
                 Log.d("nearby_connections", "stopDiscovery")
                 serviceBindManager.mService?.stopDiscovery()
+                try { connectionsClient.stopDiscovery() } catch (e: Exception) {}
                 serviceBindManager.unbindService()
                 result.success(true)
             }
@@ -113,12 +149,31 @@ class FlutterNearbyConnectionsPlugin : FlutterPlugin, MethodCallHandler, Activit
                 Log.d("nearby_connections", "invitePeer")
                 val deviceId = call.argument<String>("deviceId")
                 val displayName = call.argument<String>("deviceName")
-                serviceBindManager.mService?.connect(deviceId!!, displayName!!)
+                if (serviceBindManager.mService != null) {
+                    serviceBindManager.mService?.connect(deviceId!!, displayName!!)
+                } else {
+                    try {
+                        connectionsClient.requestConnection(
+                            displayName!!, deviceId!!, callbackUtils.connectionLifecycleCallback
+                        )
+                    } catch (e: Exception) {
+                        Log.e("nearby_connections", "requestConnection direct error: ${e.message}")
+                    }
+                }
+                result.success(true)
             }
             disconnectPeer -> {
                 Log.d("nearby_connections", "disconnectPeer")
                 val deviceId = call.argument<String>("deviceId")
-                serviceBindManager.mService?.disconnect(deviceId!!)
+                if (serviceBindManager.mService != null) {
+                    serviceBindManager.mService?.disconnect(deviceId!!)
+                } else {
+                    try {
+                        connectionsClient.disconnectFromEndpoint(deviceId!!)
+                    } catch (e: Exception) {
+                        Log.e("nearby_connections", "disconnectFromEndpoint direct error: ${e.message}")
+                    }
+                }
                 callbackUtils.updateStatus(deviceId = deviceId!!, state = notConnected)
                 result.success(true)
             }
@@ -126,7 +181,19 @@ class FlutterNearbyConnectionsPlugin : FlutterPlugin, MethodCallHandler, Activit
                 Log.d("nearby_connections", "sendMessage")
                 val deviceId = call.argument<String>("deviceId")
                 val message = call.argument<String>("message")
-                serviceBindManager.mService?.sendStringPayload(deviceId!!, message!!)
+                if (serviceBindManager.mService != null) {
+                    serviceBindManager.mService?.sendStringPayload(deviceId!!, message!!)
+                } else {
+                    try {
+                        connectionsClient.sendPayload(
+                            deviceId!!,
+                            com.google.android.gms.nearby.connection.Payload.fromBytes(message!!.toByteArray())
+                        )
+                    } catch (e: Exception) {
+                        Log.e("nearby_connections", "sendPayload direct error: ${e.message}")
+                    }
+                }
+                result.success(true)
             }
         }
     }
@@ -137,7 +204,7 @@ class FlutterNearbyConnectionsPlugin : FlutterPlugin, MethodCallHandler, Activit
         serviceBindManager.mService?.stopDiscovery()
         serviceBindManager.unbindService()
         locationHelper = null
-        exitProcess(0)
+        // exitProcess(0)
     }
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {

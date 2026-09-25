@@ -42,6 +42,33 @@ class HiveStorageService {
     return Hive.box(AppConstants.boxRelayLog).containsKey(alertId);
   }
 
+  static int getUnsyncedAlertsCount() {
+    try {
+      final alertsBox = Hive.box(AppConstants.boxAlerts);
+      final syncLogBox = Hive.isBoxOpen('firebase_sync_log')
+          ? Hive.box('firebase_sync_log')
+          : null;
+      if (syncLogBox == null) return alertsBox.length;
+
+      int unsynced = 0;
+      for (var key in alertsBox.keys) {
+        if (!syncLogBox.containsKey(key)) {
+          unsynced++;
+        }
+      }
+      return unsynced;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  static Future<void> markAlertAsSynced(String alertId) async {
+    try {
+      final syncLogBox = await Hive.openBox('firebase_sync_log');
+      await syncLogBox.put(alertId, DateTime.now().toIso8601String());
+    } catch (_) {}
+  }
+
   static Future<void> logRelayedAlert(String alertId) async {
     await Hive.box(AppConstants.boxRelayLog).put(alertId, DateTime.now().toIso8601String());
   }

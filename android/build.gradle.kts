@@ -12,12 +12,13 @@ allprojects {
 }
 
 
-val newBuildDir: Directory = rootProject.layout.buildDirectory.dir("../../build").get()
-rootProject.layout.buildDirectory.value(newBuildDir)
+val externalBuildDir = file("C:/flutter_builds/Raksha-Net")
+externalBuildDir.mkdirs()
+rootProject.layout.buildDirectory.set(externalBuildDir)
 
 subprojects {
-    val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
-    project.layout.buildDirectory.value(newSubprojectBuildDir)
+    val subBuildDir = file("C:/flutter_builds/Raksha-Net/${project.name}")
+    project.layout.buildDirectory.set(subBuildDir)
 }
 
 subprojects {

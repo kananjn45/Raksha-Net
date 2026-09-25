@@ -8,7 +8,7 @@ plugins {
 android {
     namespace = "com.example.raksha_emergency_mesh"
     compileSdk = 36
-    ndkVersion = flutter.ndkVersion
+    // ndkVersion = flutter.ndkVersion
 
     compileOptions {
         isCoreLibraryDesugaringEnabled = true

@@ -1,6 +1,6 @@
 class EmergencyAlert {
   final String alertId;
-  final String senderId;
+  final String originDeviceId;
   final String alertType;
   final String severity;
   final Map<String, double> location;
@@ -9,9 +9,11 @@ class EmergencyAlert {
   int ttlHops;
   bool isSynced;
 
+  String get senderId => originDeviceId;
+
   EmergencyAlert({
     required this.alertId,
-    required this.senderId,
+    required String senderId,
     required this.alertType,
     required this.severity,
     required this.location,
@@ -19,7 +21,7 @@ class EmergencyAlert {
     required this.timestamp,
     this.ttlHops = 5,
     this.isSynced = false,
-  });
+  }) : originDeviceId = senderId;
 
   void decrementHop() {
     if (ttlHops > 0) {
@@ -28,9 +30,10 @@ class EmergencyAlert {
   }
 
   factory EmergencyAlert.fromJson(Map<String, dynamic> json) {
+    final originId = json['origin_device_id'] ?? json['sender_id'] ?? '';
     return EmergencyAlert(
       alertId: json['alert_id'] ?? '',
-      senderId: json['sender_id'] ?? '',
+      senderId: originId,
       alertType: json['alert_type'] ?? '',
       severity: json['severity'] ?? '',
       location: {
@@ -47,7 +50,8 @@ class EmergencyAlert {
   Map<String, dynamic> toJson() {
     return {
       'alert_id': alertId,
-      'sender_id': senderId,
+      'origin_device_id': originDeviceId,
+      'sender_id': originDeviceId,
       'alert_type': alertType,
       'severity': severity,
       'location': location,

@@ -21,9 +21,6 @@ class SosCountdownDialog {
     bool dialPoliceAfterDispatch = false;
     Timer? timer;
 
-    // Start warning sound
-    NotificationService.playSirenSound();
-
     showDialog(
       context: context,
       barrierDismissible: false,

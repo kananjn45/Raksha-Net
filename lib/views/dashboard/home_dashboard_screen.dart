@@ -43,6 +43,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   List<EmergencyAlert> _savedAlerts = [];
   List<Map<String, String>> _chatMessages = [];
   bool _isAlertModalOpen = false;
+  bool _isOutboundSosActive = false;
+  final Set<String> _processedPacketIds = {};
   DateTime? _lastAlertBroadcastTime;
   int _currentTabIndex = 0;
 
@@ -91,7 +93,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
               _iotService.silenceHardware();
             },
             onConfirmed: (type, severity, userNote) {
-              _triggerSOSBroadcast(
+              triggerSosOutbound(
                 type: type,
                 severity: severity,
                 note: userNote,
@@ -99,7 +101,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             },
           );
         } else {
-          _triggerSOSBroadcast(
+          triggerSosOutbound(
             type: AppConstants.typeSecurity,
             severity: AppConstants.severityCritical,
             note: note,
@@ -197,43 +199,67 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       }
 
       final alert = EmergencyAlert.fromJson(decoded);
-      if (HiveStorageService.hasAlert(alert.alertId)) return;
 
-      HiveStorageService.saveAlert(alert);
-      _loadLocalData();
-      NotificationService.showLocalAlert(
-        title: "🚨 SOS Alert: ${alert.alertType}",
-        body: "${alert.description} (Hops: ${alert.ttlHops})",
-      );
-
-      // Opportunistic Hybrid forwarding to cloud if online
-      if (_hybridService.isOnline) {
-        _hybridService.syncPendingAlertsToCloud();
+      // GUARD 1: Originator Self-Packet Bypass
+      // If packet originated from this device, drop silently (NO siren, NO dialog)
+      if (alert.originDeviceId == _meshService.nodeId) {
+        debugPrint("[MeshRouter] Bypassed self-originated alert: ${alert.alertId}");
+        return;
       }
 
-      if (alert.ttlHops > 1) {
-        alert.decrementHop();
-        _meshService.broadcastData(jsonEncode(alert.toJson()));
+      // GUARD 2: Multi-Hop Deduplication / Echo Prevention
+      if (_processedPacketIds.contains(alert.alertId) || HiveStorageService.hasAlert(alert.alertId)) {
+        debugPrint("[MeshRouter] Dropping duplicate/echo packet: ${alert.alertId}");
+        return;
+      }
+      _processedPacketIds.add(alert.alertId);
+      if (_processedPacketIds.length > 100) {
+        _processedPacketIds.remove(_processedPacketIds.first);
       }
 
-      if (!_isAlertModalOpen && mounted) {
-        _isAlertModalOpen = true;
-        ResponderAlertDialog.show(
-          context,
-          alert: alert,
-          onDismiss: () {
-            _isAlertModalOpen = false;
-            NotificationService.stopSirenSound();
-          },
-          onRespond: (msg) {
-            _isAlertModalOpen = false;
-            NotificationService.stopSirenSound();
-            _sendCustomChatMessage("Responder responding to ${alert.alertId}: $msg");
-          },
-        );
-      }
+      // Execute inbound alert handling for responders only
+      handleInboundSosAlert(alert);
     } catch (e) {
       debugPrint("Error handling payload: $e");
+    }
+  }
+
+  void handleInboundSosAlert(EmergencyAlert alert) {
+    HiveStorageService.saveAlert(alert);
+    _loadLocalData();
+
+    // Trigger audible alarm and local notification ONLY on responder devices
+    NotificationService.showLocalAlert(
+      title: "🚨 SOS Alert: ${alert.alertType}",
+      body: "${alert.description} (Hops: ${alert.ttlHops})",
+    );
+
+    // Opportunistic Hybrid forwarding to cloud if online
+    if (_hybridService.isOnline) {
+      _hybridService.syncPendingAlertsToCloud();
+    }
+
+    // Re-broadcast / hop to adjacent mesh peers if hops remaining
+    if (alert.ttlHops > 1) {
+      alert.decrementHop();
+      _meshService.broadcastData(jsonEncode(alert.toJson()));
+    }
+
+    if (!_isAlertModalOpen && mounted) {
+      _isAlertModalOpen = true;
+      ResponderAlertDialog.show(
+        context,
+        alert: alert,
+        onDismiss: () {
+          _isAlertModalOpen = false;
+          NotificationService.stopSirenSound();
+        },
+        onRespond: (msg) {
+          _isAlertModalOpen = false;
+          NotificationService.stopSirenSound();
+          _sendCustomChatMessage("Responder responding to ${alert.alertId}: $msg");
+        },
+      );
     }
   }
 
@@ -260,7 +286,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
     HiveStorageService.saveChatMessage("Me", text);
   }
 
-  Future<void> _triggerSOSBroadcast({
+  Future<void> triggerSosOutbound({
     required String type,
     required String severity,
     required String note,
@@ -277,7 +303,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
 
     final alert = EmergencyAlert(
       alertId: alertId,
-      senderId: _meshService.nodeId,
+      senderId: _meshService.nodeId, // immutable originDeviceId
       timestamp: DateTime.now().toIso8601String(),
       location: {"lat": lat, "lng": lng},
       alertType: type,
@@ -287,26 +313,34 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       isSynced: false,
     );
 
+    // Register into local echo prevention cache
+    _processedPacketIds.add(alert.alertId);
+
     // 1. Save locally
     await HiveStorageService.saveAlert(alert);
     _loadLocalData();
 
-    // 2. Broadcast via offline Mesh to all nearby phones
+    // 2. Broadcast via offline Mesh to all nearby peer phones
     _meshService.broadcastData(jsonEncode(alert.toJson()));
 
-    // 3. Automatic Hybrid mode: upload to Firebase if online
+    // 3. Opportunistic Hybrid mode: upload to Firebase if online
     if (_hybridService.isOnline) {
       await _hybridService.syncPendingAlertsToCloud();
     }
+
+    // 4. Update UI to Outbound Active State without self-alarming
+    setState(() {
+      _isOutboundSosActive = true;
+    });
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            "🆘 SOS Broadcasted over Mesh & Cloud!",
+            "🆘 SOS Active: Broadcast sent to nearby responders!",
             style: GoogleFonts.poppins(color: Colors.white, fontWeight: FontWeight.bold),
           ),
-          backgroundColor: AppTheme.primaryBerry,
+          backgroundColor: const Color(0xFFD32F2F),
           duration: const Duration(seconds: 4),
           behavior: SnackBarBehavior.floating,
         ),
@@ -737,13 +771,13 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           ),
           const SizedBox(height: 36),
 
-          // 2. 4-Ring Concentric Circular SOS Button (Pink to Deep Red)
+          // 2. Solid Vibrant Emergency Red SOS Button
           GestureDetector(
             onTap: () {
               SosCountdownDialog.show(
                 context,
                 onConfirmed: (type, severity, note) {
-                  _triggerSOSBroadcast(
+                  triggerSosOutbound(
                     type: type,
                     severity: severity,
                     note: note,
@@ -755,9 +789,16 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
               width: 250,
               height: 250,
               alignment: Alignment.center,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Color(0xFFFDE8EF), // Outer light blush ring
+                color: const Color(0xFFFFEBEE), // Outer emergency red tint ring
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFFD32F2F).withOpacity(0.18),
+                    blurRadius: 28,
+                    spreadRadius: 6,
+                  ),
+                ],
               ),
               child: Container(
                 width: 205,
@@ -765,7 +806,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                 alignment: Alignment.center,
                 decoration: const BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Color(0xFFF8B4C8), // Intermediate ring 1
+                  color: Color(0xFFFFCDD2), // Intermediate ring 1
                 ),
                 child: Container(
                   width: 160,
@@ -773,33 +814,33 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: const Color(0xFFD81B60).withOpacity(0.40), // Intermediate ring 2
+                    color: const Color(0xFFEF9A9A).withOpacity(0.55), // Intermediate ring 2
                   ),
                   child: Container(
-                    width: 118,
-                    height: 118,
+                    width: 122,
+                    height: 122,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: const LinearGradient(
-                        colors: [Color(0xFFB80046), Color(0xFF880E4F)],
+                        colors: [Color(0xFFE53935), Color(0xFFB71C1C)], // Solid Vibrant Red
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFFB80046).withOpacity(0.35),
-                          blurRadius: 16,
-                          spreadRadius: 2,
+                          color: const Color(0xFFD32F2F).withOpacity(0.48),
+                          blurRadius: 18,
+                          spreadRadius: 3,
                           offset: const Offset(0, 4),
                         ),
                       ],
                     ),
                     child: Text(
-                      "SOS",
+                      _isOutboundSosActive ? "ACTIVE" : "SOS",
                       style: GoogleFonts.poppins(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w800,
+                        fontSize: _isOutboundSosActive ? 20 : 28,
+                        fontWeight: FontWeight.w900,
                         color: Colors.white,
                         letterSpacing: 2.0,
                       ),
@@ -809,7 +850,47 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 36),
+          const SizedBox(height: 18),
+
+          // Outbound Emergency Active Banner (if user pressed SOS)
+          if (_isOutboundSosActive) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFEBEE),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFD32F2F)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.emergency_share, color: Color(0xFFD32F2F), size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      "Outbound SOS Active: Alerting nearby responders",
+                      style: GoogleFonts.poppins(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: const Color(0xFFB71C1C),
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      setState(() => _isOutboundSosActive = false);
+                    },
+                    child: Text(
+                      "Dismiss",
+                      style: GoogleFonts.poppins(color: const Color(0xFFD32F2F), fontWeight: FontWeight.bold, fontSize: 12),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+          ] else ...[
+            const SizedBox(height: 18),
+          ],
 
           // 3. Quick Action Pills: Location & Emergency 112
           Row(

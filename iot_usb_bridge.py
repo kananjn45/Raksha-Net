@@ -117,6 +117,10 @@ def main():
                     t = time.strftime("%H:%M:%S")
                     if "SOS_TRIGGERED" in line:
                         print(f"[{t}] 🚨 ESP32 ALERT TRIGGERED -> App: {line}")
+                    elif "SILENT_MESH_RELAY" in line or "SILENT_HOP" in line:
+                        print(f"[{t}] 🔇 ESP32 STEALTH SILENT HOP -> App: {line}")
+                    elif "EMERGENCY_DISPATCH_ACK" in line or "POLICE_112_ACK" in line:
+                        print(f"[{t}] 🚓 POLICE 112 DISPATCH ACK -> App: {line}")
                     elif "ALERT_RESET" in line:
                         print(f"[{t}] 🛡️ ESP32 ALERT RESET -> App: {line}")
                     elif "HEARTBEAT" in line:

@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_nearby_connections/flutter_nearby_connections.dart';
 import '../../core/constants/app_constants.dart';
+import '../data/models/emergency_alert.dart';
 
 class MeshNetworkService extends ChangeNotifier {
   static final MeshNetworkService _instance = MeshNetworkService._internal();
@@ -18,13 +20,23 @@ class MeshNetworkService extends ChangeNotifier {
   bool _isDiscovering = false;
   String _statusMessage = "Starting...";
 
+  // Dev 2 Enhancement: Auto-connect to discovered bystander peers without manual prompt
+  bool _autoConnectPeers = true;
+
   Function(dynamic data)? onDataReceived;
 
   List<Device> get devices => _devices;
   bool get isAdvertising => _isAdvertising;
   bool get isDiscovering => _isDiscovering;
   String get statusMessage => _statusMessage;
-  int get connectedCount => _devices.where((d) => d.state == SessionState.connected).length;
+  bool get autoConnectPeers => _autoConnectPeers;
+  int get connectedCount =>
+      _devices.where((d) => d.state == SessionState.connected).length;
+
+  void setAutoConnect(bool enable) {
+    _autoConnectPeers = enable;
+    notifyListeners();
+  }
 
   Future<void> init({required Function(dynamic data) onData}) async {
     onDataReceived = onData;
@@ -35,7 +47,7 @@ class MeshNetworkService extends ChangeNotifier {
       _statusMessage = "💻 Preview Mode (Simulated Mesh Active)";
       _devices = [
         Device("phone_b_id", "Phone B (Relay Node)", SessionState.connected.index),
-        Device("phone_c_id", "Phone C (Responder Node)", SessionState.notConnected.index),
+        Device("phone_c_id", "Volunteer Patrol C", SessionState.connected.index),
       ];
       notifyListeners();
       return;
@@ -52,7 +64,7 @@ class MeshNetworkService extends ChangeNotifier {
             await _nearbyService!.startBrowsingForPeers();
             _isAdvertising = true;
             _isDiscovering = true;
-            _statusMessage = "🚀 Advertising & Scanning active";
+            _statusMessage = "🚀 Mesh Advertising & Discovery Active";
             notifyListeners();
           }
         },
@@ -61,6 +73,19 @@ class MeshNetworkService extends ChangeNotifier {
       _stateSubscription = _nearbyService!.stateChangedSubscription(
         callback: (devicesList) {
           _devices = devicesList;
+
+          // Dev 2: Auto-connect to unbonded bystander phones for instant emergency routing
+          if (_autoConnectPeers) {
+            for (var dev in devicesList) {
+              if (dev.state == SessionState.notConnected) {
+                _nearbyService?.invitePeer(
+                  deviceID: dev.deviceId,
+                  deviceName: dev.deviceName,
+                );
+              }
+            }
+          }
+
           notifyListeners();
         },
       );
@@ -71,7 +96,7 @@ class MeshNetworkService extends ChangeNotifier {
         },
       );
     } catch (e) {
-      _statusMessage = "⚠️ Service warning: $e";
+      _statusMessage = "⚠️ Mesh Service warning: $e";
       notifyListeners();
     }
   }
@@ -83,7 +108,8 @@ class MeshNetworkService extends ChangeNotifier {
         final newState = device.state == SessionState.connected
             ? SessionState.notConnected
             : SessionState.connected;
-        _devices[index] = Device(device.deviceId, device.deviceName, newState.index);
+        _devices[index] =
+            Device(device.deviceId, device.deviceName, newState.index);
         notifyListeners();
       }
       return;
@@ -99,19 +125,41 @@ class MeshNetworkService extends ChangeNotifier {
     }
   }
 
+  /// Broadcast raw string payload to all connected peers
   int broadcastMessage(String messageJson, {String? excludeDeviceId}) {
     if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
-      return 2;
+      return _devices.where((d) => d.state == SessionState.connected).length;
     }
 
     int sentCount = 0;
     for (var device in _devices) {
-      if (device.state == SessionState.connected && device.deviceId != excludeDeviceId) {
+      if (device.state == SessionState.connected &&
+          device.deviceId != excludeDeviceId) {
         _nearbyService?.sendMessage(device.deviceId, messageJson);
         sentCount++;
       }
     }
     return sentCount;
+  }
+
+  /// Broadcast an escalated Silent Deep Hop Emergency Alert across the mesh
+  int broadcastSilentEscalatedAlert(EmergencyAlert alert) {
+    alert.isSilentHop = true;
+    alert.escalationPhase = 'SILENT_DEEP_HOP';
+    final payload = jsonEncode(alert.toJson());
+    return broadcastMessage(payload);
+  }
+
+  /// Broadcast ACK packet back down the mesh when an emergency gateway notifies Police 112
+  int broadcastEmergencyAck(String alertId, {required String gatewayNodeId}) {
+    final ackMap = {
+      'type': 'EMERGENCY_DISPATCH_ACK',
+      'ack_alert_id': alertId,
+      'gateway_node_id': gatewayNodeId,
+      'status': 'POLICE_112_NOTIFIED',
+      'timestamp': DateTime.now().toIso8601String().substring(11, 19),
+    };
+    return broadcastMessage(jsonEncode(ackMap));
   }
 
   void disposeService() {

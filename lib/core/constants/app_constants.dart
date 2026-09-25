@@ -1,21 +1,30 @@
 class AppConstants {
   // Application Info
-  static const String appTitle = 'Raksha Emergency Mesh';
-  static const String defaultSenderId = 'Android_Node';
+  static const String appTitle = 'Raksha - Women Safety Mesh';
+  static const String defaultSenderId = 'Victim_Mobile_Node';
+
+  // National Emergency Helplines for Women Safety
+  static const String policeHelpline = '112'; // All-India Emergency Response Support System (ERSS)
+  static const String womenHelpline = '1091'; // Women in Distress Dedicated Helpline
+  static const String ncwHelpline = '7827170170'; // National Commission for Women 24/7 Helpline
 
   // Hive Box Names
   static const String boxAlerts = 'alerts';
   static const String boxRelayLog = 'relay_log';
   static const String boxChatMessages = 'chat_messages';
   static const String boxSyncLog = 'firebase_sync_log';
+  static const String boxOfflineQueue = 'offline_sync_queue';
 
   // Default GPS Coordinates (Fall-back)
   static const double defaultLat = 28.7585;
   static const double defaultLng = 77.1093;
 
-  // Emergency Alert Types
-  static const String typeMedical = 'ACCIDENT_MEDICAL';
-  static const String typeSecurity = 'SECURITY_THREAT';
+  // Women Safety Emergency Alert Types
+  static const String typeHarassment = 'PHYSICAL_ASSAULT_THREAT';
+  static const String typeStalking = 'STALKING_SUSPICIOUS_FOLLOWER';
+  static const String typeScream = 'SCREAM_ACOUSTIC_TRIGGER';
+  static const String typeMedical = 'MEDICAL_DISTRESS';
+  static const String typeSecurity = 'EMERGENCY_SECURITY_ALERT'; // Backward compat alias
   static const String typeFire = 'FIRE_HAZARD';
 
   // Emergency Severity Levels
@@ -23,7 +32,7 @@ class AppConstants {
   static const String severityHigh = 'YELLOW_HIGH';
   static const String severityModerate = 'GREEN_MODERATE';
 
-  // BLE Specifications for IoT Wearable
+  // BLE Specifications for Raksha IoT Wearable Smart Pendant
   static const String bleDeviceName = 'Raksha-IoT-SOS';
   static const String bleServiceUuid = '4fafc201-1fb5-459e-8fcc-c5c9c331914b';
   static const String bleAlertCharUuid = 'beb5483e-36e1-4688-b7f5-ea07361b26a8';

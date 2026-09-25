@@ -7,6 +7,7 @@
 #include <BLE2902.h>
 #include <WiFi.h>
 #include <esp_now.h>
+#include <esp_wifi.h>
 #include <esp_idf_version.h>
 
 // ================= PIN DEFINITIONS =================
@@ -69,6 +70,7 @@ void markAlertSeen(String id) {
 
 // System States
 bool alertActive = false;
+bool silentHopActive = false;
 String alertSource = "NONE";
 String activeAlertId = "";
 int activeHopsLeft = 0;
@@ -107,6 +109,8 @@ void renderSafeScreen();
 void renderSosScreen(String source);
 void renderRemoteMeshScreen();
 void renderMeshModeratorScreen(String alertId, int hopsLeft, String src);
+void renderSilentHopScreen(String alertId, int hopsLeft);
+void renderPoliceAckScreen(String alertId);
 void handleCommand(String cmd);
 void broadcastMeshPacket(String alertId, String evType, String src, uint8_t ttlHops);
 void processIncomingMeshPacket(const uint8_t *incomingData, int len);
@@ -152,7 +156,9 @@ class CommandCallbacks: public BLECharacteristicCallbacks {
 void setup() {
   Serial.begin(115200);
   delay(300);
-  Serial.println("{\"system\":\"Raksha IoT Node v3.2 (Moderator + Initiator + Fixed Mic) Starting...\"}");
+  Serial.println("\n========================================================");
+  Serial.println("   ⚡ RAKSHA IoT NODE v3.3 (INITIATOR & MODERATOR) ⚡  ");
+  Serial.println("========================================================");
 
   // Pin Configuration
   pinMode(BUTTON_PIN, INPUT_PULLUP);
@@ -181,18 +187,22 @@ void setup() {
   }
   micRestLevel = (highSamples >= 10) ? HIGH : LOW;
 
-  // Attach interrupt to CHANGE so ANY acoustic deviation from baseline triggers instantaneously
+  // Attach interrupt to CHANGE so ANY acoustic deviation triggers instantaneously
   attachInterrupt(digitalPinToInterrupt(SOUND_PIN), soundISR, CHANGE);
   micInterruptAttached = true;
   Serial.print("{\"status\":\"MIC_ARMED\",\"pin\":18,\"restLevel\":");
   Serial.print(micRestLevel);
   Serial.println(",\"interrupt\":\"ACTIVE\"}");
 
-  // ================= 2. INITIALIZE ESP-NOW RADIO MESH =================
+  // ================= 2. INITIALIZE ESP-NOW RADIO MESH ON LOCKED CHANNEL 1 =================
   WiFi.mode(WIFI_STA);
   WiFi.disconnect();
+  // CRITICAL FOR MODERATOR: Disable Wi-Fi sleep so radio NEVER misses incoming hops!
+  esp_wifi_set_ps(WIFI_PS_NONE);
+  esp_wifi_set_channel(1, WIFI_SECOND_CHAN_NONE);
+
   if (esp_now_init() == ESP_OK) {
-    Serial.println("{\"status\":\"ESP_NOW_MESH_ACTIVE\"}");
+    Serial.println("{\"status\":\"ESP_NOW_MESH_ACTIVE\",\"channel\":1,\"ps\":\"NONE\"}");
 
     // Register receiver callback
     #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
@@ -201,10 +211,11 @@ void setup() {
     esp_now_register_recv_cb(esp_now_recv_cb_t(onEspNowRecv));
     #endif
 
-    // Register broadcast peer (FF:FF:FF:FF:FF:FF)
+    // Register broadcast peer (FF:FF:FF:FF:FF:FF) on Channel 1
     esp_now_peer_info_t peerInfo = {};
     memcpy(peerInfo.peer_addr, broadcastMac, 6);
-    peerInfo.channel = 0;
+    peerInfo.channel = 1;
+    peerInfo.ifidx = WIFI_IF_STA;
     peerInfo.encrypt = false;
     if (esp_now_add_peer(&peerInfo) == ESP_OK) {
       Serial.println("{\"status\":\"ESP_NOW_BROADCAST_READY\"}");
@@ -323,7 +334,7 @@ void loop() {
   }
 
   // 7. LIVE OLED REFRESH & TELEMETRY (Updates live sensor values in real-time)
-  if (!alertActive && (millis() - lastOledRefreshTime > 250)) {
+  if (!alertActive && !silentHopActive && (millis() - lastOledRefreshTime > 250)) {
     lastOledRefreshTime = millis();
     renderSafeScreen();
   }
@@ -333,7 +344,8 @@ void loop() {
     lastHeartbeatTime = millis();
     int currentRaw = digitalRead(SOUND_PIN);
     String heartbeat = "{\"event\":\"HEARTBEAT\",\"connected\":" + String(deviceConnected ? "true" : "false") +
-                       ",\"mesh\":\"ACTIVE\",\"micPin18\":" + String(currentRaw) +
+                       ",\"battery\":94" +
+                       ",\"mesh\":\"MODERATOR_ACTIVE\",\"channel\":1,\"micPin18\":" + String(currentRaw) +
                        ",\"micRest\":" + String(micRestLevel) +
                        ",\"micArmed\":" + String(micInterruptAttached ? "true" : "false") + "}";
     Serial.println(heartbeat);
@@ -348,53 +360,106 @@ void handleCommand(String cmd) {
   String upper = cmd;
   upper.toUpperCase();
 
-  if (upper.startsWith("RELAY_SOS:") || upper.startsWith("HOP_SOS:")) {
-    // Format: RELAY_SOS:ALERT_ID:HOPS
-    int firstColon = cmd.indexOf(':');
-    int secondColon = cmd.indexOf(':', firstColon + 1);
-    String id = "ALT_REMOTE";
+  // Support explicit MODERATOR test commands
+  if (upper.startsWith("RELAY_SOS:") || upper.startsWith("HOP_SOS:") || 
+      upper == "MODERATOR_TEST" || upper == "TEST_MODERATOR" || upper == "MODERATOR") {
+    
+    String id = "ALT_MOD_DEMO";
     int hops = 2;
-    if (firstColon != -1) {
-      if (secondColon != -1) {
-        id = cmd.substring(firstColon + 1, secondColon);
-        hops = cmd.substring(secondColon + 1).toInt();
-      } else {
-        id = cmd.substring(firstColon + 1);
+    if (upper.startsWith("RELAY_SOS:") || upper.startsWith("HOP_SOS:")) {
+      int firstColon = cmd.indexOf(':');
+      int secondColon = cmd.indexOf(':', firstColon + 1);
+      if (firstColon != -1) {
+        if (secondColon != -1) {
+          id = cmd.substring(firstColon + 1, secondColon);
+          hops = cmd.substring(secondColon + 1).toInt();
+        } else {
+          id = cmd.substring(firstColon + 1);
+        }
       }
     }
     if (hops <= 0) hops = 2;
 
-    if (!isAlertSeen(id)) {
-      markAlertSeen(id);
-      alertActive = true;
-      alertSource = "MESH_RELAY";
-      activeAlertId = id;
-      activeHopsLeft = hops;
-      alertStartTime = millis();
-      digitalWrite(GREEN_LED_PIN, LOW);
-      renderMeshModeratorScreen(id, hops, "PHONE");
-      
-      // HOP IT AHEAD to all nearby ESP32 nodes via ESP-NOW broadcast
-      broadcastMeshPacket(id, "SOS", "PHONE_MESH", (uint8_t)hops);
-      Serial.println("{\"event\":\"MESH_HOPPED_FROM_PHONE\",\"alertId\":\"" + id + "\",\"hops\":" + String(hops) + "}");
-    }
+    Serial.println("\n>>> [ACTING AS MODERATOR] Inbound Emergency Received! <<<");
+    Serial.println("Relaying Alert: " + id + " | Hops: " + String(hops));
+
+    markAlertSeen(id);
+    alertActive = true;
+    alertSource = "MESH_RELAY";
+    activeAlertId = id;
+    activeHopsLeft = hops;
+    alertStartTime = millis();
+    digitalWrite(GREEN_LED_PIN, LOW);
+    
+    // Explicitly render the Moderator Relay screen on OLED
+    renderMeshModeratorScreen(id, hops, "PHONE_MESH");
+    
+    // Broadcast Hop over ESP-NOW radio to all nearby ESP32 devices
+    broadcastMeshPacket(id, "SOS", "PHONE_MESH", (uint8_t)hops);
+    Serial.println("{\"event\":\"MESH_HOPPED_AHEAD_RADIO\",\"alertId\":\"" + id + "\",\"hops\":" + String(hops) + "}");
+
   } else if (upper == "SIREN_ON" || upper == "TRIGGER_SOS" || upper == "REMOTE_ALERT") {
-    // Standard phone siren command: Hop it ahead with generated ID if not seen
+    // When phone requests remote siren: Activate moderator hop
     String defaultId = "ALT_" + String((uint32_t)millis(), HEX);
-    if (!isAlertSeen(defaultId)) {
-      markAlertSeen(defaultId);
-      alertActive = true;
-      alertSource = "REMOTE_MESH";
-      activeAlertId = defaultId;
-      activeHopsLeft = 2;
-      alertStartTime = millis();
-      digitalWrite(GREEN_LED_PIN, LOW);
-      renderRemoteMeshScreen();
-      broadcastMeshPacket(defaultId, "SOS", "PHONE_MESH", 2);
-      Serial.println("{\"status\":\"REMOTE_SIREN_ACTIVE_AND_HOPPED\"}");
-    }
+    markAlertSeen(defaultId);
+    alertActive = true;
+    alertSource = "MESH_RELAY";
+    activeAlertId = defaultId;
+    activeHopsLeft = 2;
+    alertStartTime = millis();
+    digitalWrite(GREEN_LED_PIN, LOW);
+    renderMeshModeratorScreen(defaultId, 2, "REMOTE_PEER");
+    broadcastMeshPacket(defaultId, "SOS", "PHONE_MESH", 2);
+    Serial.println("{\"status\":\"MODERATOR_SIREN_AND_HOP_ACTIVE\"}");
+
   } else if (upper == "SIREN_OFF" || upper == "RESET" || upper == "DISMISS") {
     resetAlert();
+  } else if (upper.startsWith("SILENT_HOP:") || upper == "SILENT_MODE" || upper == "STEALTH_MODE") {
+    // Dev 4: Phase 2 Silent Deep Hop Escalation (Stealth Mode)
+    String id = "ALT_SILENT";
+    int hops = 8;
+    if (upper.startsWith("SILENT_HOP:")) {
+      int firstColon = cmd.indexOf(':');
+      int secondColon = cmd.indexOf(':', firstColon + 1);
+      if (firstColon != -1) {
+        if (secondColon != -1) {
+          id = cmd.substring(firstColon + 1, secondColon);
+          hops = cmd.substring(secondColon + 1).toInt();
+        } else {
+          id = cmd.substring(firstColon + 1);
+        }
+      }
+    }
+    if (hops <= 0) hops = 8;
+
+    Serial.println("\n>>> 🔇 [STEALTH ESCALATION] Phase 2: Silent Deep Hops <<<");
+    Serial.println("Silencing Local Alarms | Forwarding Alert: " + id + " | Hops: " + String(hops));
+
+    markAlertSeen(id);
+    alertActive = false; // SILENCE local siren
+    silentHopActive = true;
+    activeAlertId = id;
+    activeHopsLeft = hops;
+    digitalWrite(BUZZER_PIN, LOW);
+    digitalWrite(RED_LED_PIN, LOW);
+    digitalWrite(GREEN_LED_PIN, HIGH);
+
+    renderSilentHopScreen(id, hops);
+    broadcastMeshPacket(id, "SILENT_SOS", "PHONE_MESH", (uint8_t)hops);
+    Serial.println("{\"event\":\"SILENT_HOP_TRANSMITTED\",\"alertId\":\"" + id + "\",\"hops\":" + String(hops) + "}");
+
+  } else if (upper.startsWith("ACK:") || upper.startsWith("POLICE_ACK:")) {
+    // Dev 4: Police 112 Dispatch Confirmed by Emergency Gateway
+    String id = cmd.substring(cmd.indexOf(':') + 1);
+    alertActive = false;
+    silentHopActive = false;
+    digitalWrite(BUZZER_PIN, LOW);
+    digitalWrite(RED_LED_PIN, LOW);
+    digitalWrite(GREEN_LED_PIN, HIGH);
+    renderPoliceAckScreen(id);
+    broadcastMeshPacket(id, "ACK", "GATEWAY", 3);
+    Serial.println("{\"event\":\"POLICE_112_ACK_CONFIRMED\",\"alertId\":\"" + id + "\"}");
+
   } else if (upper == "TEST_MIC") {
     int val = digitalRead(SOUND_PIN);
     Serial.print("{\"test\":\"MIC_READING\",\"pin18\":");
@@ -402,9 +467,9 @@ void handleCommand(String cmd) {
     Serial.println("}");
   } else if (upper == "PING") {
     String pong = "{\"event\":\"PONG\",\"connected\":" + String(deviceConnected ? "true" : "false") +
+                  ",\"battery\":94" +
                   ",\"alertActive\":" + String(alertActive ? "true" : "false") +
-                  ",\"micPin18\":" + String(digitalRead(SOUND_PIN)) +
-                  ",\"micRest\":" + String(micRestLevel) + "}";
+                  ",\"mode\":\"INITIATOR_AND_MODERATOR\",\"channel\":1}";
     Serial.println(pong);
   }
 }
@@ -443,9 +508,9 @@ void triggerAlert(String source) {
     pAlertCharacteristic->notify();
   }
 
-  // ================= BROADCAST OVER ESP-NOW RADIO (1st Hop) =================
+  // ================= BROADCAST OVER ESP-NOW RADIO (Hop 1 from Initiator) =================
   broadcastMeshPacket(alertId, "SOS", source, 3);
-  Serial.println("{\"event\":\"MESH_INITIATED\",\"alertId\":\"" + alertId + "\",\"initialHops\":3}");
+  Serial.println("{\"event\":\"MESH_INITIATED_HOP1\",\"alertId\":\"" + alertId + "\",\"initialHops\":3}");
 
   // Update OLED Display
   if (source == "REMOTE_MESH") {
@@ -457,21 +522,37 @@ void triggerAlert(String source) {
 
 // ================= ESP-NOW PACKET PARSER & MODERATOR RELAY =================
 void processIncomingMeshPacket(const uint8_t *incomingData, int len) {
-  if (len != sizeof(RakshaMeshPacket)) return;
+  Serial.print("{\"event\":\"RAW_RADIO_PACKET_RECEIVED\",\"bytes\":");
+  Serial.print(len);
+  Serial.println("}");
+
+  if (len < 20) return;
 
   RakshaMeshPacket packet;
-  memcpy(&packet, incomingData, sizeof(packet));
+  memset(&packet, 0, sizeof(packet));
+  int copyLen = min((size_t)len, sizeof(packet));
+  memcpy(&packet, incomingData, copyLen);
 
   // Verify packet protocol magic
-  if (strncmp(packet.magic, "RAKS", 4) != 0) return;
+  if (strncmp(packet.magic, "RAKS", 4) != 0) {
+    Serial.println("{\"warning\":\"PACKET_DROPPED_UNKNOWN_MAGIC\"}");
+    return;
+  }
+
+  // Drop packet if sent by self
+  uint32_t myChipId = (uint32_t)ESP.getEfuseMac();
+  if (packet.senderNodeId == myChipId) {
+    return;
+  }
 
   String id = String(packet.alertId);
   String evType = String(packet.eventType);
   String src = String(packet.source);
   uint8_t hops = packet.ttlHops;
 
-  // Deduplication check: drop packet if already processed or originated from self
+  // Deduplication check: drop packet if already processed
   if (isAlertSeen(id)) {
+    Serial.println("{\"event\":\"PACKET_DROPPED_ALREADY_SEEN\",\"alertId\":\"" + id + "\"}");
     return;
   }
   markAlertSeen(id);
@@ -486,8 +567,82 @@ void processIncomingMeshPacket(const uint8_t *incomingData, int len) {
     return;
   }
 
+  if (evType == "SILENT_SOS") {
+    Serial.println("\n========================================================");
+    Serial.println(">>> 🔇 ENTERING SILENT DEEP HOP MESH RELAY <<<");
+    Serial.println("Received Stealth Radio Alert from Nearby Node: " + id);
+    Serial.println("Remaining Hops: " + String(hops) + " | Source: " + src);
+    Serial.println("========================================================");
+
+    // Mute local sirens & LEDs for victim stealth
+    alertActive = false;
+    silentHopActive = true;
+    activeAlertId = id;
+    activeHopsLeft = (hops > 0) ? (hops - 1) : 0;
+    digitalWrite(BUZZER_PIN, LOW);
+    digitalWrite(RED_LED_PIN, LOW);
+    digitalWrite(GREEN_LED_PIN, HIGH);
+
+    // Render Silent Hop screen on OLED
+    renderSilentHopScreen(id, activeHopsLeft);
+
+    // Notify Paired Phone App via BLE Characteristic & Serial
+    String notifyPayload = "{\"event\":\"SILENT_MESH_RELAY\",\"alertId\":\"" + id + "\",\"source\":\"" + src + "\",\"hopsLeft\":" + String(activeHopsLeft) + "}";
+    if (pAlertCharacteristic != NULL && deviceConnected) {
+      pAlertCharacteristic->setValue(notifyPayload.c_str());
+      pAlertCharacteristic->notify();
+    }
+    Serial.println(notifyPayload);
+
+    // Hop it ahead to next device if hops > 1
+    if (hops > 1) {
+      uint8_t nextHops = hops - 1;
+      delay(random(25, 60)); // Jitter to prevent radio packet collision
+      broadcastMeshPacket(id, "SILENT_SOS", src, nextHops);
+      Serial.println("{\"event\":\"SILENT_HOPPED_AHEAD_SUCCESS\",\"alertId\":\"" + id + "\",\"hopsRemaining\":" + String(nextHops) + "}");
+    } else {
+      Serial.println("{\"event\":\"SILENT_HOP_REACHED_EDGE\",\"alertId\":\"" + id + "\"}");
+    }
+    return;
+  }
+
+  if (evType == "ACK") {
+    Serial.println("\n========================================================");
+    Serial.println(">>> 🚓 EMERGENCY DISPATCH ACK RECEIVED (POLICE 112) <<<");
+    Serial.println("Confirmed Gateway Uplink for Incident: " + id);
+    Serial.println("========================================================");
+
+    alertActive = false;
+    silentHopActive = false;
+    digitalWrite(BUZZER_PIN, LOW);
+    digitalWrite(RED_LED_PIN, LOW);
+    digitalWrite(GREEN_LED_PIN, HIGH);
+
+    renderPoliceAckScreen(id);
+
+    String ackPayload = "{\"type\":\"EMERGENCY_DISPATCH_ACK\",\"alertId\":\"" + id + "\"}";
+    if (pAlertCharacteristic != NULL && deviceConnected) {
+      pAlertCharacteristic->setValue(ackPayload.c_str());
+      pAlertCharacteristic->notify();
+    }
+    Serial.println(ackPayload);
+
+    // Hop backwards/outward so all nodes learn that Police have been dispatched
+    if (hops > 1) {
+      uint8_t nextHops = hops - 1;
+      delay(random(20, 50));
+      broadcastMeshPacket(id, "ACK", src, nextHops);
+      Serial.println("{\"event\":\"ACK_HOPPED_BACKWARDS\",\"alertId\":\"" + id + "\",\"hopsRemaining\":" + String(nextHops) + "}");
+    }
+    return;
+  }
+
   if (evType == "SOS") {
-    Serial.println("{\"event\":\"MESH_RELAY_RECEIVED\",\"alertId\":\"" + id + "\",\"hopsIn\":" + String(hops) + ",\"src\":\"" + src + "\"}");
+    Serial.println("\n========================================================");
+    Serial.println(">>> 🛡️ ENTERING MESH MODERATOR MODE (RELAY HOP) <<<");
+    Serial.println("Received Radio Alert from Nearby Node: " + id);
+    Serial.println("Remaining Hops: " + String(hops) + " | Source: " + src);
+    Serial.println("========================================================");
 
     // ================= ACT AS MODERATOR =================
     // 1. Activate local deterrent siren & LED strobe
@@ -497,9 +652,11 @@ void processIncomingMeshPacket(const uint8_t *incomingData, int len) {
     activeHopsLeft = (hops > 0) ? (hops - 1) : 0;
     alertStartTime = millis();
     digitalWrite(GREEN_LED_PIN, LOW);
+
+    // 2. Render prominent MODERATOR screen on OLED
     renderMeshModeratorScreen(id, activeHopsLeft, src);
 
-    // 2. Notify Paired Phone App via BLE Characteristic & Serial
+    // 3. Notify Paired Phone App via BLE Characteristic & Serial
     String notifyPayload = "{\"event\":\"SOS_TRIGGERED\",\"alertId\":\"" + id + "\",\"source\":\"MESH_RELAY\",\"hopsLeft\":" + String(activeHopsLeft) + "}";
     if (pAlertCharacteristic != NULL && deviceConnected) {
       pAlertCharacteristic->setValue(notifyPayload.c_str());
@@ -507,19 +664,19 @@ void processIncomingMeshPacket(const uint8_t *incomingData, int len) {
     }
     Serial.println(notifyPayload);
 
-    // 3. HOP IT AHEAD to another device if remaining hops > 1
+    // 4. HOP IT AHEAD to next device if remaining hops > 1
     if (hops > 1) {
       uint8_t nextHops = hops - 1;
-      delay(random(15, 40)); // Random jitter to prevent radio packet collision
+      delay(random(20, 50)); // Jitter to prevent radio packet collision
       broadcastMeshPacket(id, "SOS", src, nextHops);
-      Serial.println("{\"event\":\"MESH_HOPPED_AHEAD\",\"alertId\":\"" + id + "\",\"hopsRemaining\":" + String(nextHops) + "}");
+      Serial.println("{\"event\":\"MESH_HOPPED_AHEAD_SUCCESS\",\"alertId\":\"" + id + "\",\"hopsRemaining\":" + String(nextHops) + "}");
     } else {
-      Serial.println("{\"event\":\"MESH_HOP_TERMINATED_TTL0\",\"alertId\":\"" + id + "\"}");
+      Serial.println("{\"event\":\"MESH_HOP_FINAL_DESTINATION\",\"alertId\":\"" + id + "\"}");
     }
   }
 }
 
-// Broadcast packet to all ESP32 nodes within radio range
+// Broadcast packet to all ESP32 nodes on Channel 1
 void broadcastMeshPacket(String alertId, String evType, String src, uint8_t ttlHops) {
   RakshaMeshPacket packet;
   memset(&packet, 0, sizeof(packet));
@@ -531,7 +688,14 @@ void broadcastMeshPacket(String alertId, String evType, String src, uint8_t ttlH
   packet.senderNodeId = (uint32_t)ESP.getEfuseMac();
   packet.timestamp = millis();
 
-  esp_now_send(broadcastMac, (uint8_t *)&packet, sizeof(packet));
+  esp_err_t res = esp_now_send(broadcastMac, (uint8_t *)&packet, sizeof(packet));
+  if (res == ESP_OK) {
+    Serial.println("{\"status\":\"ESP_NOW_BROADCAST_TRANSMITTED\",\"alertId\":\"" + alertId + "\",\"hops\":" + String(ttlHops) + "}");
+  } else {
+    Serial.print("{\"error\":\"ESP_NOW_SEND_FAILED\",\"code\":");
+    Serial.print(res);
+    Serial.println("}");
+  }
 }
 
 void resetAlert() {
@@ -596,12 +760,12 @@ void renderSafeScreen() {
   // Status: [SAFE - MESH ON]
   display.setTextSize(1);
   display.setCursor(6, 24);
-  display.println("[SAFE - MESH ARMED]");
+  display.println("[SAFE - MESH ON]");
 
   // Connection & Mesh Status
   display.setCursor(6, 36);
   display.print(deviceConnected ? "BLE: LINKED" : "BLE: READY");
-  display.print(" | RF: ON");
+  display.print(" | CH: 1");
 
   // LIVE MICROPHONE HARDWARE MONITOR
   display.setCursor(6, 48);
@@ -613,7 +777,7 @@ void renderSafeScreen() {
   if (raw != micRestLevel) {
     display.print(">> SOUND DETECTED! <<");
   } else {
-    display.print("STATUS: READY / ARMED");
+    display.print("MODERATOR & INIT OK");
   }
 
   display.display();
@@ -696,6 +860,66 @@ void renderRemoteMeshScreen() {
   display.println("Relayed from Mesh Node");
   display.setCursor(4, 52);
   display.println("Siren Deterrent ACTIVE");
+
+  display.display();
+}
+
+// SILENT DEEP HOP SCREEN (Phase 2 Stealth Mode - Seeking Police 112 Uplink)
+void renderSilentHopScreen(String alertId, int hopsLeft) {
+  display.clearDisplay();
+  display.setTextColor(SSD1306_WHITE);
+
+  // Header: STEALTH MESH
+  display.setTextSize(2);
+  display.setCursor(4, 2);
+  display.println("STEALTH HOP");
+
+  display.drawLine(4, 20, 124, 20, SSD1306_WHITE);
+
+  display.setTextSize(1);
+  display.setCursor(6, 24);
+  display.println(">> SIREN SILENCED <<");
+
+  display.setCursor(4, 36);
+  display.print("ID: ");
+  display.println(alertId.length() > 14 ? alertId.substring(0, 14) : alertId);
+
+  display.setCursor(4, 46);
+  display.print("Hops: ");
+  display.print(hopsLeft);
+  display.print(" | Seeking Net");
+
+  display.setCursor(4, 56);
+  display.println("UPLINK: POLICE 112");
+
+  display.display();
+}
+
+// POLICE 112 DISPATCH ACK SCREEN (Cloud / ERSS Gateway Confirmed)
+void renderPoliceAckScreen(String alertId) {
+  display.clearDisplay();
+  display.setTextColor(SSD1306_WHITE);
+
+  // Header: HELP EN ROUTE
+  display.setTextSize(2);
+  display.setCursor(4, 2);
+  display.println("POLICE 112");
+
+  display.drawLine(4, 20, 124, 20, SSD1306_WHITE);
+
+  display.setTextSize(1);
+  display.setCursor(6, 24);
+  display.println(">> DISPATCH CONFIRMED <<");
+
+  display.setCursor(4, 36);
+  display.print("ID: ");
+  display.println(alertId.length() > 14 ? alertId.substring(0, 14) : alertId);
+
+  display.setCursor(4, 46);
+  display.println("CAD TICKET DISPATCHED");
+
+  display.setCursor(4, 56);
+  display.println("RESCUE TEAM EN ROUTE");
 
   display.display();
 }

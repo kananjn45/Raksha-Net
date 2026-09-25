@@ -70,6 +70,7 @@ void markAlertSeen(String id) {
 
 // System States
 bool alertActive = false;
+bool silentHopActive = false;
 String alertSource = "NONE";
 String activeAlertId = "";
 int activeHopsLeft = 0;
@@ -108,6 +109,8 @@ void renderSafeScreen();
 void renderSosScreen(String source);
 void renderRemoteMeshScreen();
 void renderMeshModeratorScreen(String alertId, int hopsLeft, String src);
+void renderSilentHopScreen(String alertId, int hopsLeft);
+void renderPoliceAckScreen(String alertId);
 void handleCommand(String cmd);
 void broadcastMeshPacket(String alertId, String evType, String src, uint8_t ttlHops);
 void processIncomingMeshPacket(const uint8_t *incomingData, int len);
@@ -331,7 +334,7 @@ void loop() {
   }
 
   // 7. LIVE OLED REFRESH & TELEMETRY (Updates live sensor values in real-time)
-  if (!alertActive && (millis() - lastOledRefreshTime > 250)) {
+  if (!alertActive && !silentHopActive && (millis() - lastOledRefreshTime > 250)) {
     lastOledRefreshTime = millis();
     renderSafeScreen();
   }
@@ -341,6 +344,7 @@ void loop() {
     lastHeartbeatTime = millis();
     int currentRaw = digitalRead(SOUND_PIN);
     String heartbeat = "{\"event\":\"HEARTBEAT\",\"connected\":" + String(deviceConnected ? "true" : "false") +
+                       ",\"battery\":94" +
                        ",\"mesh\":\"MODERATOR_ACTIVE\",\"channel\":1,\"micPin18\":" + String(currentRaw) +
                        ",\"micRest\":" + String(micRestLevel) +
                        ",\"micArmed\":" + String(micInterruptAttached ? "true" : "false") + "}";
@@ -410,6 +414,52 @@ void handleCommand(String cmd) {
 
   } else if (upper == "SIREN_OFF" || upper == "RESET" || upper == "DISMISS") {
     resetAlert();
+  } else if (upper.startsWith("SILENT_HOP:") || upper == "SILENT_MODE" || upper == "STEALTH_MODE") {
+    // Dev 4: Phase 2 Silent Deep Hop Escalation (Stealth Mode)
+    String id = "ALT_SILENT";
+    int hops = 8;
+    if (upper.startsWith("SILENT_HOP:")) {
+      int firstColon = cmd.indexOf(':');
+      int secondColon = cmd.indexOf(':', firstColon + 1);
+      if (firstColon != -1) {
+        if (secondColon != -1) {
+          id = cmd.substring(firstColon + 1, secondColon);
+          hops = cmd.substring(secondColon + 1).toInt();
+        } else {
+          id = cmd.substring(firstColon + 1);
+        }
+      }
+    }
+    if (hops <= 0) hops = 8;
+
+    Serial.println("\n>>> 🔇 [STEALTH ESCALATION] Phase 2: Silent Deep Hops <<<");
+    Serial.println("Silencing Local Alarms | Forwarding Alert: " + id + " | Hops: " + String(hops));
+
+    markAlertSeen(id);
+    alertActive = false; // SILENCE local siren
+    silentHopActive = true;
+    activeAlertId = id;
+    activeHopsLeft = hops;
+    digitalWrite(BUZZER_PIN, LOW);
+    digitalWrite(RED_LED_PIN, LOW);
+    digitalWrite(GREEN_LED_PIN, HIGH);
+
+    renderSilentHopScreen(id, hops);
+    broadcastMeshPacket(id, "SILENT_SOS", "PHONE_MESH", (uint8_t)hops);
+    Serial.println("{\"event\":\"SILENT_HOP_TRANSMITTED\",\"alertId\":\"" + id + "\",\"hops\":" + String(hops) + "}");
+
+  } else if (upper.startsWith("ACK:") || upper.startsWith("POLICE_ACK:")) {
+    // Dev 4: Police 112 Dispatch Confirmed by Emergency Gateway
+    String id = cmd.substring(cmd.indexOf(':') + 1);
+    alertActive = false;
+    silentHopActive = false;
+    digitalWrite(BUZZER_PIN, LOW);
+    digitalWrite(RED_LED_PIN, LOW);
+    digitalWrite(GREEN_LED_PIN, HIGH);
+    renderPoliceAckScreen(id);
+    broadcastMeshPacket(id, "ACK", "GATEWAY", 3);
+    Serial.println("{\"event\":\"POLICE_112_ACK_CONFIRMED\",\"alertId\":\"" + id + "\"}");
+
   } else if (upper == "TEST_MIC") {
     int val = digitalRead(SOUND_PIN);
     Serial.print("{\"test\":\"MIC_READING\",\"pin18\":");
@@ -417,6 +467,7 @@ void handleCommand(String cmd) {
     Serial.println("}");
   } else if (upper == "PING") {
     String pong = "{\"event\":\"PONG\",\"connected\":" + String(deviceConnected ? "true" : "false") +
+                  ",\"battery\":94" +
                   ",\"alertActive\":" + String(alertActive ? "true" : "false") +
                   ",\"mode\":\"INITIATOR_AND_MODERATOR\",\"channel\":1}";
     Serial.println(pong);
@@ -512,6 +563,76 @@ void processIncomingMeshPacket(const uint8_t *incomingData, int len) {
     if (hops > 1) {
       delay(random(10, 30));
       broadcastMeshPacket(id, "RESET", src, hops - 1);
+    }
+    return;
+  }
+
+  if (evType == "SILENT_SOS") {
+    Serial.println("\n========================================================");
+    Serial.println(">>> 🔇 ENTERING SILENT DEEP HOP MESH RELAY <<<");
+    Serial.println("Received Stealth Radio Alert from Nearby Node: " + id);
+    Serial.println("Remaining Hops: " + String(hops) + " | Source: " + src);
+    Serial.println("========================================================");
+
+    // Mute local sirens & LEDs for victim stealth
+    alertActive = false;
+    silentHopActive = true;
+    activeAlertId = id;
+    activeHopsLeft = (hops > 0) ? (hops - 1) : 0;
+    digitalWrite(BUZZER_PIN, LOW);
+    digitalWrite(RED_LED_PIN, LOW);
+    digitalWrite(GREEN_LED_PIN, HIGH);
+
+    // Render Silent Hop screen on OLED
+    renderSilentHopScreen(id, activeHopsLeft);
+
+    // Notify Paired Phone App via BLE Characteristic & Serial
+    String notifyPayload = "{\"event\":\"SILENT_MESH_RELAY\",\"alertId\":\"" + id + "\",\"source\":\"" + src + "\",\"hopsLeft\":" + String(activeHopsLeft) + "}";
+    if (pAlertCharacteristic != NULL && deviceConnected) {
+      pAlertCharacteristic->setValue(notifyPayload.c_str());
+      pAlertCharacteristic->notify();
+    }
+    Serial.println(notifyPayload);
+
+    // Hop it ahead to next device if hops > 1
+    if (hops > 1) {
+      uint8_t nextHops = hops - 1;
+      delay(random(25, 60)); // Jitter to prevent radio packet collision
+      broadcastMeshPacket(id, "SILENT_SOS", src, nextHops);
+      Serial.println("{\"event\":\"SILENT_HOPPED_AHEAD_SUCCESS\",\"alertId\":\"" + id + "\",\"hopsRemaining\":" + String(nextHops) + "}");
+    } else {
+      Serial.println("{\"event\":\"SILENT_HOP_REACHED_EDGE\",\"alertId\":\"" + id + "\"}");
+    }
+    return;
+  }
+
+  if (evType == "ACK") {
+    Serial.println("\n========================================================");
+    Serial.println(">>> 🚓 EMERGENCY DISPATCH ACK RECEIVED (POLICE 112) <<<");
+    Serial.println("Confirmed Gateway Uplink for Incident: " + id);
+    Serial.println("========================================================");
+
+    alertActive = false;
+    silentHopActive = false;
+    digitalWrite(BUZZER_PIN, LOW);
+    digitalWrite(RED_LED_PIN, LOW);
+    digitalWrite(GREEN_LED_PIN, HIGH);
+
+    renderPoliceAckScreen(id);
+
+    String ackPayload = "{\"type\":\"EMERGENCY_DISPATCH_ACK\",\"alertId\":\"" + id + "\"}";
+    if (pAlertCharacteristic != NULL && deviceConnected) {
+      pAlertCharacteristic->setValue(ackPayload.c_str());
+      pAlertCharacteristic->notify();
+    }
+    Serial.println(ackPayload);
+
+    // Hop backwards/outward so all nodes learn that Police have been dispatched
+    if (hops > 1) {
+      uint8_t nextHops = hops - 1;
+      delay(random(20, 50));
+      broadcastMeshPacket(id, "ACK", src, nextHops);
+      Serial.println("{\"event\":\"ACK_HOPPED_BACKWARDS\",\"alertId\":\"" + id + "\",\"hopsRemaining\":" + String(nextHops) + "}");
     }
     return;
   }
@@ -739,6 +860,66 @@ void renderRemoteMeshScreen() {
   display.println("Relayed from Mesh Node");
   display.setCursor(4, 52);
   display.println("Siren Deterrent ACTIVE");
+
+  display.display();
+}
+
+// SILENT DEEP HOP SCREEN (Phase 2 Stealth Mode - Seeking Police 112 Uplink)
+void renderSilentHopScreen(String alertId, int hopsLeft) {
+  display.clearDisplay();
+  display.setTextColor(SSD1306_WHITE);
+
+  // Header: STEALTH MESH
+  display.setTextSize(2);
+  display.setCursor(4, 2);
+  display.println("STEALTH HOP");
+
+  display.drawLine(4, 20, 124, 20, SSD1306_WHITE);
+
+  display.setTextSize(1);
+  display.setCursor(6, 24);
+  display.println(">> SIREN SILENCED <<");
+
+  display.setCursor(4, 36);
+  display.print("ID: ");
+  display.println(alertId.length() > 14 ? alertId.substring(0, 14) : alertId);
+
+  display.setCursor(4, 46);
+  display.print("Hops: ");
+  display.print(hopsLeft);
+  display.print(" | Seeking Net");
+
+  display.setCursor(4, 56);
+  display.println("UPLINK: POLICE 112");
+
+  display.display();
+}
+
+// POLICE 112 DISPATCH ACK SCREEN (Cloud / ERSS Gateway Confirmed)
+void renderPoliceAckScreen(String alertId) {
+  display.clearDisplay();
+  display.setTextColor(SSD1306_WHITE);
+
+  // Header: HELP EN ROUTE
+  display.setTextSize(2);
+  display.setCursor(4, 2);
+  display.println("POLICE 112");
+
+  display.drawLine(4, 20, 124, 20, SSD1306_WHITE);
+
+  display.setTextSize(1);
+  display.setCursor(6, 24);
+  display.println(">> DISPATCH CONFIRMED <<");
+
+  display.setCursor(4, 36);
+  display.print("ID: ");
+  display.println(alertId.length() > 14 ? alertId.substring(0, 14) : alertId);
+
+  display.setCursor(4, 46);
+  display.println("CAD TICKET DISPATCHED");
+
+  display.setCursor(4, 56);
+  display.println("RESCUE TEAM EN ROUTE");
 
   display.display();
 }

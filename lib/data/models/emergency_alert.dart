@@ -7,6 +7,15 @@ class EmergencyAlert {
   final String description;
   final String timestamp;
   int ttlHops;
+  bool isSyncedToCloud;
+  String? syncTimestamp;
+  String? gatewayNodeId;
+  List<String> relayPath;
+  String escalationPhase; // 'LOCAL_BYSTANDER' or 'SILENT_DEEP_HOP'
+  bool isSilentHop;
+  double? gnssAccuracy;
+  double? gnssAltitude;
+  String? acknowledgedBy;
 
   EmergencyAlert({
     required this.alertId,
@@ -17,9 +26,25 @@ class EmergencyAlert {
     required this.description,
     required this.timestamp,
     this.ttlHops = 5,
-  });
+    this.isSyncedToCloud = false,
+    this.syncTimestamp,
+    this.gatewayNodeId,
+    List<String>? relayPath,
+    this.escalationPhase = 'LOCAL_BYSTANDER',
+    this.isSilentHop = false,
+    this.gnssAccuracy,
+    this.gnssAltitude,
+    this.acknowledgedBy,
+  }) : relayPath = relayPath ?? [senderId];
 
   factory EmergencyAlert.fromJson(Map<String, dynamic> json) {
+    List<String> path = [];
+    if (json['relay_path'] != null && json['relay_path'] is List) {
+      path = List<String>.from(json['relay_path']);
+    } else {
+      path = [json['sender_id'] ?? 'Unknown'];
+    }
+
     return EmergencyAlert(
       alertId: json['alert_id'] ?? '',
       senderId: json['sender_id'] ?? '',
@@ -32,6 +57,15 @@ class EmergencyAlert {
       description: json['description'] ?? '',
       timestamp: json['timestamp'] ?? '',
       ttlHops: json['ttl_hops'] ?? 5,
+      isSyncedToCloud: json['is_synced_to_cloud'] ?? false,
+      syncTimestamp: json['sync_timestamp'],
+      gatewayNodeId: json['gateway_node_id'],
+      relayPath: path,
+      escalationPhase: json['escalation_phase'] ?? 'LOCAL_BYSTANDER',
+      isSilentHop: json['is_silent_hop'] ?? false,
+      gnssAccuracy: (json['gnss_accuracy'] as num?)?.toDouble(),
+      gnssAltitude: (json['gnss_altitude'] as num?)?.toDouble(),
+      acknowledgedBy: json['acknowledged_by'],
     );
   }
 
@@ -45,6 +79,15 @@ class EmergencyAlert {
       'description': description,
       'timestamp': timestamp,
       'ttl_hops': ttlHops,
+      'is_synced_to_cloud': isSyncedToCloud,
+      'sync_timestamp': syncTimestamp,
+      'gateway_node_id': gatewayNodeId,
+      'relay_path': relayPath,
+      'escalation_phase': escalationPhase,
+      'is_silent_hop': isSilentHop,
+      'gnss_accuracy': gnssAccuracy,
+      'gnss_altitude': gnssAltitude,
+      'acknowledged_by': acknowledgedBy,
     };
   }
 }

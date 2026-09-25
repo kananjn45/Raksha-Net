@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+import '../../core/theme/app_theme.dart';
 import '../../services/iot_device_service.dart';
 
 class BleScannerDialog extends StatefulWidget {
@@ -58,16 +59,18 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text("✅ Linked to ${result.device.platformName.isNotEmpty ? result.device.platformName : 'ESP32'} via BLE!"),
-            backgroundColor: Colors.green[700],
+            content: Text(
+                "✅ Linked to ${result.device.platformName.isNotEmpty ? result.device.platformName : 'ESP32'} via BLE!"),
+            backgroundColor: AppTheme.meshGreen700,
             duration: const Duration(seconds: 4),
           ),
         );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text("❌ Connection failed. Ensure ESP32 is nearby and powered ON."),
-            backgroundColor: Colors.red[700],
+          const SnackBar(
+            content: Text(
+                "❌ Connection failed. Ensure ESP32 is nearby and powered ON."),
+            backgroundColor: AppTheme.crimson700,
           ),
         );
       }
@@ -78,15 +81,20 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
   Widget build(BuildContext context) {
     final devices = widget.iotService.discoveredBleDevices;
     final isScanning = widget.iotService.isScanning;
-    final isConnected = widget.iotService.isConnected;
 
     // Sort devices so Raksha / ESP32 candidates appear at the top
     final sortedDevices = List<ScanResult>.from(devices);
     sortedDevices.sort((a, b) {
-      final aName = "${a.device.platformName} ${a.advertisementData.advName}".toLowerCase();
-      final bName = "${b.device.platformName} ${b.advertisementData.advName}".toLowerCase();
-      final aIsEsp = aName.contains("raksha") || aName.contains("esp32") || aName.contains("sos");
-      final bIsEsp = bName.contains("raksha") || bName.contains("esp32") || bName.contains("sos");
+      final aName =
+          "${a.device.platformName} ${a.advertisementData.advName}".toLowerCase();
+      final bName =
+          "${b.device.platformName} ${b.advertisementData.advName}".toLowerCase();
+      final aIsEsp = aName.contains("raksha") ||
+          aName.contains("esp32") ||
+          aName.contains("sos");
+      final bIsEsp = bName.contains("raksha") ||
+          bName.contains("esp32") ||
+          bName.contains("sos");
       if (aIsEsp && !bIsEsp) return -1;
       if (!aIsEsp && bIsEsp) return 1;
       return b.rssi.compareTo(a.rssi);
@@ -98,7 +106,7 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       padding: EdgeInsets.only(
-        top: 16,
+        top: 14,
         left: 16,
         right: 16,
         bottom: MediaQuery.of(context).viewInsets.bottom + 20,
@@ -111,10 +119,10 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
         children: [
           // Drag Handle
           Container(
-            width: 40,
+            width: 36,
             height: 4,
             decoration: BoxDecoration(
-              color: Colors.grey[300],
+              color: AppTheme.slate300,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -126,10 +134,11 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: Colors.blue[50],
+                  color: AppTheme.tacticalIndigoTint,
                   shape: BoxShape.circle,
                 ),
-                child: Icon(Icons.bluetooth_searching, color: Colors.blue[700], size: 24),
+                child: const Icon(Icons.bluetooth_searching_rounded,
+                    color: AppTheme.tacticalIndigo, size: 22),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -138,32 +147,45 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
                   children: [
                     const Text(
                       "Link Raksha IoT Wearable",
-                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.slate900,
+                      ),
                     ),
                     Text(
                       isScanning
-                          ? "Scanning for Bluetooth devices..."
+                          ? "Scanning 2.4GHz BLE spectrum..."
                           : "${sortedDevices.length} devices discovered nearby",
-                      style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                      style: const TextStyle(
+                          fontSize: 11.5, color: AppTheme.slate500),
                     ),
                   ],
                 ),
               ),
               if (isScanning)
                 const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                        AppTheme.tacticalIndigo),
+                  ),
                 )
               else
                 IconButton(
-                  icon: const Icon(Icons.refresh, color: Colors.indigo),
+                  icon: const Icon(Icons.refresh_rounded,
+                      color: AppTheme.tacticalIndigo),
                   tooltip: "Scan Again",
-                  onPressed: () => widget.iotService.scanForBleDevices(autoConnect: false),
+                  onPressed: () => widget.iotService
+                      .scanForBleDevices(autoConnect: false),
                 ),
             ],
           ),
-          const Divider(height: 24),
+          const SizedBox(height: 12),
+          const Divider(height: 1, color: AppTheme.slate200),
+          const SizedBox(height: 8),
 
           // Device List
           if (sortedDevices.isEmpty)
@@ -172,27 +194,31 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
               child: Column(
                 children: [
                   Icon(
-                    isScanning ? Icons.radar : Icons.bluetooth_disabled,
-                    size: 48,
-                    color: Colors.grey[400],
+                    isScanning
+                        ? Icons.radar_rounded
+                        : Icons.bluetooth_disabled_rounded,
+                    size: 46,
+                    color: AppTheme.slate300,
                   ),
                   const SizedBox(height: 12),
                   Text(
                     isScanning
-                        ? "Searching for Raksha-IoT-SOS...\nKeep your ESP32 within range."
+                        ? "Searching for Raksha-IoT-SOS...\nKeep your ESP32 node within range."
                         : "No BLE devices discovered yet.\nCheck that Bluetooth and Location are ON.",
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+                    style: const TextStyle(
+                        fontSize: 12, color: AppTheme.slate600),
                   ),
                   const SizedBox(height: 16),
                   if (!isScanning)
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.blue[700],
+                        backgroundColor: AppTheme.tacticalIndigo,
                         foregroundColor: Colors.white,
                       ),
-                      onPressed: () => widget.iotService.scanForBleDevices(autoConnect: false),
-                      icon: const Icon(Icons.refresh, size: 16),
+                      onPressed: () => widget.iotService
+                          .scanForBleDevices(autoConnect: false),
+                      icon: const Icon(Icons.refresh_rounded, size: 16),
                       label: const Text("Scan Again"),
                     ),
                 ],
@@ -203,7 +229,7 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
               child: ListView.separated(
                 shrinkWrap: true,
                 itemCount: sortedDevices.length,
-                separatorBuilder: (_, __) => const Divider(height: 1),
+                separatorBuilder: (_, __) => const SizedBox(height: 6),
                 itemBuilder: (context, index) {
                   final result = sortedDevices[index];
                   final name = result.device.platformName.isNotEmpty
@@ -212,32 +238,39 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
                           ? result.advertisementData.advName
                           : "Unknown BLE Device");
 
-                  final combined = "$name ${result.advertisementData.advName}".toLowerCase();
+                  final combined =
+                      "$name ${result.advertisementData.advName}".toLowerCase();
                   final isEsp = combined.contains("raksha") ||
                       combined.contains("esp32") ||
                       combined.contains("sos") ||
                       result.advertisementData.serviceUuids.any(
-                        (u) => u.toString().toLowerCase().contains("4fafc201"),
+                        (u) =>
+                            u.toString().toLowerCase().contains("4fafc201"),
                       );
 
-                  final isConnecting = _connectingDeviceId == result.device.remoteId.str;
+                  final isConnecting =
+                      _connectingDeviceId == result.device.remoteId.str;
 
                   return Container(
-                    margin: const EdgeInsets.symmetric(vertical: 4),
                     decoration: BoxDecoration(
-                      color: isEsp ? Colors.green[50] : Colors.grey[50],
+                      color: isEsp ? AppTheme.meshGreen50 : AppTheme.slate50,
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
-                        color: isEsp ? Colors.green[400]! : Colors.grey[200]!,
-                        width: isEsp ? 1.5 : 1,
+                        color: isEsp
+                            ? AppTheme.meshGreen500.withOpacity(0.6)
+                            : AppTheme.slate200,
+                        width: isEsp ? 1.4 : 1,
                       ),
                     ),
                     child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                      contentPadding:
+                          const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
                       leading: Icon(
-                        isEsp ? Icons.memory : Icons.bluetooth,
-                        color: isEsp ? Colors.green[700] : Colors.grey[600],
-                        size: 28,
+                        isEsp ? Icons.memory_rounded : Icons.bluetooth_rounded,
+                        color: isEsp
+                            ? AppTheme.meshGreen600
+                            : AppTheme.slate400,
+                        size: 26,
                       ),
                       title: Row(
                         children: [
@@ -245,26 +278,31 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
                             child: Text(
                               name,
                               style: TextStyle(
-                                fontWeight: isEsp ? FontWeight.bold : FontWeight.w500,
-                                fontSize: 14,
-                                color: isEsp ? Colors.green[900] : Colors.black87,
+                                fontWeight:
+                                    isEsp ? FontWeight.bold : FontWeight.w500,
+                                fontSize: 13,
+                                color: isEsp
+                                    ? AppTheme.meshGreen700
+                                    : AppTheme.slate800,
                               ),
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           if (isEsp)
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 2),
                               decoration: BoxDecoration(
-                                color: Colors.green[700],
-                                borderRadius: BorderRadius.circular(6),
+                                color: AppTheme.meshGreen600,
+                                borderRadius: BorderRadius.circular(4),
                               ),
                               child: const Text(
                                 "ESP32",
                                 style: TextStyle(
                                   color: Colors.white,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.bold,
+                                  fontSize: 8.5,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 0.5,
                                 ),
                               ),
                             ),
@@ -272,24 +310,39 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
                       ),
                       subtitle: Text(
                         "ID: ${result.device.remoteId.str} • RSSI: ${result.rssi} dBm",
-                        style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+                        style: const TextStyle(
+                            fontSize: 10.5, color: AppTheme.slate500),
                       ),
                       trailing: isConnecting
                           ? const SizedBox(
-                              width: 24,
-                              height: 24,
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                    AppTheme.meshGreen600),
+                              ),
                             )
                           : ElevatedButton(
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: isEsp ? Colors.green[700] : Colors.indigo[600],
+                                backgroundColor: isEsp
+                                    ? AppTheme.meshGreen700
+                                    : AppTheme.tacticalIndigo,
                                 foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 6),
+                                elevation: 0,
                                 minimumSize: Size.zero,
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
                               ),
                               onPressed: () => _handleConnect(result),
-                              child: const Text("LINK", style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                              child: const Text("LINK",
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold)),
                             ),
                     ),
                   );
@@ -297,22 +350,24 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
               ),
             ),
 
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           // Tip Footer
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: Colors.grey[100],
+              color: AppTheme.slate100,
               borderRadius: BorderRadius.circular(8),
             ),
             child: Row(
-              children: [
-                Icon(Icons.info_outline, size: 16, color: Colors.grey[600]),
-                const SizedBox(width: 8),
+              children: const [
+                Icon(Icons.info_outline_rounded,
+                    size: 14, color: AppTheme.slate500),
+                SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     "Tip: Turn ON Bluetooth & GPS on phone. ESP32 red power LED must be lit.",
-                    style: TextStyle(fontSize: 10.5, color: Colors.grey[700]),
+                    style:
+                        TextStyle(fontSize: 10, color: AppTheme.slate600),
                   ),
                 ),
               ],

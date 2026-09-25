@@ -19,6 +19,7 @@ class AppTheme {
   // Intense Emergency Rose
   static const Color rose600 = Color(0xFFE11D48);
   static const Color rose500 = Color(0xFFF43F5E);
+  static const Color rose200 = Color(0xFFFECDD3);
   static const Color rose100 = Color(0xFFFFE4E6);
   static const Color rose50 = Color(0xFFFFF1F2);
 
@@ -40,6 +41,7 @@ class AppTheme {
   static const Color meshGreen700 = Color(0xFF047857);
   static const Color meshGreen600 = Color(0xFF059669);
   static const Color meshGreen500 = Color(0xFF10B981);
+  static const Color meshGreen200 = Color(0xFFA7F3D0);
   static const Color meshGreen100 = Color(0xFFD1FAE5);
   static const Color meshGreen50 = Color(0xFFECFDF5);
 

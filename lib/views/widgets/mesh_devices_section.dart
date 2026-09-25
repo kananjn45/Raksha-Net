@@ -37,7 +37,7 @@ class MeshDevicesSection extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const Text("📱", style: TextStyle(fontSize: 16)),
+                  const Icon(Icons.devices_rounded, size: 18, color: AppTheme.slate700),
                   const SizedBox(width: 8),
                   const Text(
                     "Discovered Mesh Devices",
@@ -267,7 +267,7 @@ class MeshDevicesSection extends StatelessWidget {
               border: Border.all(color: AppTheme.slate200.withOpacity(0.7)),
             ),
             child: const Text(
-              "🔍 Background BLE & Wi-Fi Direct Mesh active. Nearby devices route packets automatically without cellular network.",
+              "Background network active. Nearby devices route alerts automatically without cellular coverage.",
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 10,

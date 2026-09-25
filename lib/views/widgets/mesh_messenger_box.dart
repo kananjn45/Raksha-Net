@@ -38,7 +38,7 @@ class MeshMessengerBox extends StatelessWidget {
             children: [
               Row(
                 children: const [
-                  Text("💬", style: TextStyle(fontSize: 16)),
+                  Icon(Icons.chat_bubble_outline_rounded, size: 16, color: AppTheme.slate700),
                   SizedBox(width: 8),
                   Text(
                     "Mesh Offline Messenger",
@@ -68,35 +68,35 @@ class MeshMessengerBox extends StatelessWidget {
             child: Row(
               children: [
                 _buildCannedPill(
-                  label: "📍 Send GPS to Police 112",
-                  bg: AppTheme.violet50,
-                  textColor: AppTheme.violet700,
-                  borderColor: AppTheme.violet200,
-                  onTap: () => onSend("📍 Live GPS coordinates shared via mesh for Police 112 dispatch."),
+                  label: "Send Location",
+                  bg: const Color(0xFFF8FAFC),
+                  textColor: AppTheme.slate800,
+                  borderColor: AppTheme.slate200,
+                  onTap: () => onSend("Live coordinates shared via mesh for emergency response."),
                 ),
                 const SizedBox(width: 6),
                 _buildCannedPill(
-                  label: "⚠️ Someone is following me",
+                  label: "Suspicious activity",
                   bg: AppTheme.warningAmberTint,
                   textColor: AppTheme.warningAmber,
                   borderColor: AppTheme.warningAmberBorder,
-                  onTap: () => onSend("⚠️ Alert: Suspicious person is following me. Tracking route."),
+                  onTap: () => onSend("Alert: Suspicious person is following me. Tracking route."),
                 ),
                 const SizedBox(width: 6),
                 _buildCannedPill(
-                  label: "🚨 Need immediate intervention!",
-                  bg: AppTheme.pink50,
-                  textColor: AppTheme.rose600,
-                  borderColor: AppTheme.pink200,
-                  onTap: () => onSend("🚨 Need immediate intervention! Approaching safe point."),
+                  label: "Need assistance",
+                  bg: const Color(0xFFFEF2F2),
+                  textColor: const Color(0xFFDC2626),
+                  borderColor: const Color(0xFFFECACA),
+                  onTap: () => onSend("Urgent: Need immediate assistance! Approaching safe point."),
                 ),
                 const SizedBox(width: 6),
                 _buildCannedPill(
-                  label: "✅ Reached safe location",
-                  bg: AppTheme.meshGreen50,
-                  textColor: AppTheme.meshGreen700,
-                  borderColor: AppTheme.meshGreen100,
-                  onTap: () => onSend("✅ Status Update: I have reached a secure safe location."),
+                  label: "Safe location reached",
+                  bg: const Color(0xFFECFDF5),
+                  textColor: const Color(0xFF047857),
+                  borderColor: const Color(0xFFA7F3D0),
+                  onTap: () => onSend("Status Update: I have reached a secure safe location."),
                 ),
               ],
             ),

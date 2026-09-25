@@ -138,7 +138,7 @@ class _TacticalRadarCompassCardState extends State<TacticalRadarCompassCard>
             children: [
               Row(
                 children: const [
-                  Text("🧭", style: TextStyle(fontSize: 16)),
+                  Icon(Icons.explore_outlined, size: 18, color: AppTheme.slate700),
                   SizedBox(width: 8),
                   Text(
                     "Tactical GIS & Bearing HUD",
@@ -488,8 +488,8 @@ class _TacticalRadarCompassCardState extends State<TacticalRadarCompassCard>
                     Clipboard.setData(ClipboardData(text: clipboardText));
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text("📋 Tactical Geodesic Vector copied to clipboard!"),
-                        backgroundColor: AppTheme.tacticalIndigo,
+                        content: Text("Vector bearing and coordinates copied to clipboard."),
+                        backgroundColor: AppTheme.slate800,
                         duration: Duration(seconds: 2),
                       ),
                     );

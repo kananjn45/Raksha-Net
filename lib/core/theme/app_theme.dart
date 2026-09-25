@@ -50,48 +50,65 @@ class AppTheme {
   static const Color warningAmberTint = Color(0xFFFFFBEB);
   static const Color warningAmberBorder = Color(0xFFFDE68A);
 
-  // Soft Violet-Tinted Pearl Neutrals (Anti-drab, clean and spacious)
-  static const Color slate900 = Color(0xFF150C24);
-  static const Color slate800 = Color(0xFF251A38);
-  static const Color slate700 = Color(0xFF3D2D52);
-  static const Color slate600 = Color(0xFF58466E);
-  static const Color slate500 = Color(0xFF76638C);
-  static const Color slate400 = Color(0xFFA594BF);
-  static const Color slate300 = Color(0xFFD4C8E6);
-  static const Color slate200 = Color(0xFFEAE3F5);
-  static const Color slate100 = Color(0xFFF5F0FA);
-  static const Color slate50 = Color(0xFFFAF7FC);
+  // Premium Architectural Slate Neutrals (Crisp, Subtle, Anti-Slop)
+  static const Color slate900 = Color(0xFF0F172A);
+  static const Color slate800 = Color(0xFF1E293B);
+  static const Color slate700 = Color(0xFF334155);
+  static const Color slate600 = Color(0xFF475569);
+  static const Color slate500 = Color(0xFF64748B);
+  static const Color slate400 = Color(0xFF94A3B8);
+  static const Color slate300 = Color(0xFFCBD5E1);
+  static const Color slate200 = Color(0xFFE2E8F0);
+  static const Color slate100 = Color(0xFFF8FAFC);
+  static const Color slate50 = Color(0xFFFFFFFF);
 
-  // Backward compatibility mappings with refined pink/violet grades
-  static const Color crimson900 = pink900;
-  static const Color crimson800 = pink800;
-  static const Color crimson700 = rose600;
-  static const Color crimson600 = rose500;
-  static const Color crimson500 = pink500;
-  static const Color crimson100 = rose100;
-  static const Color crimson50 = rose50;
+  // Backward compatibility mappings with refined grades
+  static const Color crimson900 = Color(0xFF7F1D1D);
+  static const Color crimson800 = Color(0xFF991B1B);
+  static const Color crimson700 = Color(0xFFB91C1C);
+  static const Color crimson600 = Color(0xFFDC2626);
+  static const Color crimson500 = Color(0xFFEF4444);
+  static const Color crimson100 = Color(0xFFFEE2E2);
+  static const Color crimson50 = Color(0xFFFEF2F2);
 
-  static const Color tacticalIndigo = violet600;
-  static const Color tacticalIndigoLight = violet500;
-  static const Color tacticalIndigoTint = violet50;
-  static const Color tacticalIndigoBorder = violet200;
+  static const Color tacticalIndigo = Color(0xFF4F46E5);
+  static const Color tacticalIndigoLight = Color(0xFF6366F1);
+  static const Color tacticalIndigoTint = Color(0xFFEEF2FF);
+  static const Color tacticalIndigoBorder = Color(0xFFC7D2FE);
 
   static const Color primaryPink = pink500;
   static const Color primaryViolet = violet600;
-  static const Color primaryRed = rose500;
-  static const Color darkRed = rose600;
+  static const Color primaryRed = crimson600;
+  static const Color darkRed = crimson700;
   static const Color safeGreen = meshGreen600;
-  static const Color meshIndigo = violet600;
+  static const Color meshIndigo = Color(0xFF4F46E5);
 
-  // Signature Gradients
+  // Subtle Premium Elevation Box Shadows
+  static const List<BoxShadow> subtleElevation = [
+    BoxShadow(
+      color: Color(0x0A0F172A),
+      blurRadius: 8,
+      offset: Offset(0, 2),
+    ),
+  ];
+
+  static const List<BoxShadow> cardElevation = [
+    BoxShadow(
+      color: Color(0x0A0F172A),
+      blurRadius: 12,
+      offset: Offset(0, 3),
+    ),
+  ];
+
+  // Signature Authoritative Crimson SOS Gradient (Subtle & Tactile)
   static const LinearGradient sosGradient = LinearGradient(
     colors: [
-      Color(0xFFE11D48), // Deep Rose
-      Color(0xFFD946EF), // Neon Magenta
-      Color(0xFF7C3AED), // Electric Violet
+      Color(0xFFEF4444), // Bright Carmine
+      Color(0xFFDC2626), // Deep Crimson
+      Color(0xFFB91C1C), // Rich Burgundy
     ],
-    begin: Alignment.bottomLeft,
-    end: Alignment.topRight,
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
   );
 
   static const LinearGradient violetPinkGradient = LinearGradient(

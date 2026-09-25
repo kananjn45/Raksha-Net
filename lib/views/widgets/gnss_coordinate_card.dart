@@ -33,8 +33,8 @@ class _GnssCoordinateCardState extends State<GnssCoordinateCard> {
 
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text("📍 GNSS Coordinates & Google Maps Pin copied to clipboard!"),
-        backgroundColor: AppTheme.tacticalIndigo,
+        content: Text("Coordinates and map pin copied to clipboard."),
+        backgroundColor: AppTheme.slate800,
         duration: Duration(seconds: 2),
       ),
     );

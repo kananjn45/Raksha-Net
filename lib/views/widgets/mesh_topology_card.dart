@@ -84,7 +84,7 @@ class _MeshTopologyCardState extends State<MeshTopologyCard>
             children: [
               Row(
                 children: const [
-                  Text("🛡️", style: TextStyle(fontSize: 16)),
+                  Icon(Icons.shield_outlined, size: 18, color: AppTheme.slate700),
                   SizedBox(width: 8),
                   Text(
                     "Women Safety Relay & Police Dispatch Chain",

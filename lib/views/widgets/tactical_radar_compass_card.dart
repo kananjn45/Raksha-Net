@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/geodesic_engine.dart';
 
@@ -164,11 +163,7 @@ class _TacticalRadarCompassCardState extends State<TacticalRadarCompassCard>
                     Icon(zoneIcon, size: 10, color: zoneTextColor),
                     const SizedBox(width: 4),
                     Text(
-                      triage.zone == GeofenceZone.localResponder
-                          ? "ZONE 1: LOCAL RESPONDER"
-                          : triage.zone == GeofenceZone.silentSiphon
-                              ? "ZONE 2: SILENT SIPHON"
-                              : "ZONE 3: OUT OF BOUNDS",
+                      zoneBadgeText,
                       style: TextStyle(
                         fontSize: 8.5,
                         fontFamily: 'monospace',

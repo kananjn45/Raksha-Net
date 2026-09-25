@@ -23,6 +23,12 @@ class IotDeviceService extends ChangeNotifier {
   static final IotDeviceService _instance = IotDeviceService._internal();
   factory IotDeviceService() => _instance;
   IotDeviceService._internal() {
+    // Keep adapter state warmed up in FlutterBluePlus
+    FlutterBluePlus.adapterState.listen((_) {
+      notifyListeners();
+    });
+
+    // Synchronize _isScanning reactively with FlutterBluePlus hardware scanner
     FlutterBluePlus.isScanning.listen((scanning) {
       _isScanning = scanning;
       if (!scanning && _status == IotConnectionStatus.scanning) {
@@ -196,10 +202,10 @@ class IotDeviceService extends ChangeNotifier {
 
   /// Scan for all nearby Bluetooth devices without restrictive hardware filters
   Future<void> scanForBleDevices({bool autoConnect = true}) async {
-    // 1. Verify Bluetooth Adapter State without blocking
+    // 1. Only abort if Bluetooth is explicitly confirmed to be OFF
     final state = FlutterBluePlus.adapterStateNow;
-    if (state != BluetoothAdapterState.on) {
-      _log("⚠️ Bluetooth is $state. Please ensure Bluetooth is ON in Android Quick Settings.");
+    if (state == BluetoothAdapterState.off) {
+      _log("⚠️ Bluetooth is OFF. Please turn ON Bluetooth in Android Quick Settings.");
       _status = IotConnectionStatus.disconnected;
       _isScanning = false;
       notifyListeners();

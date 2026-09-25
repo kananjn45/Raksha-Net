@@ -17,8 +17,12 @@ import '../../services/hybrid_engine_service.dart';
 import '../../services/iot_device_service.dart';
 import '../../services/mesh_network_service.dart';
 import '../../services/notification_service.dart';
+import '../dialogs/ble_scanner_dialog.dart';
+import '../dialogs/iot_logs_dialog.dart';
 import '../dialogs/responder_alert_dialog.dart';
 import '../dialogs/sos_countdown_dialog.dart';
+import '../iot/iot_node_screen.dart';
+import '../widgets/iot_hardware_card.dart';
 import '../widgets/mesh_devices_section.dart';
 import '../widgets/mesh_messenger_box.dart';
 import '../widgets/saved_alerts_list.dart';
@@ -509,11 +513,11 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       case 0:
         return "Home";
       case 1:
-        return "Emergency";
+        return "IoT Hardware Node";
       case 2:
-        return "Tips";
+        return "Emergency Helplines";
       case 3:
-        return "Circle";
+        return "Safety Circle";
       default:
         return "Home";
     }
@@ -540,8 +544,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               _buildNavTabItem(0, Icons.home_rounded, "Home"),
-              _buildNavTabItem(1, Icons.warning_amber_rounded, "Emergency"),
-              _buildNavTabItem(2, Icons.lightbulb_outline_rounded, "Tips"),
+              _buildNavTabItem(1, Icons.watch_outlined, "IoT Node"),
+              _buildNavTabItem(2, Icons.warning_amber_rounded, "Emergency"),
               _buildNavTabItem(3, Icons.groups_rounded, "Circle"),
             ],
           ),
@@ -627,6 +631,26 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
               Future.delayed(const Duration(seconds: 3), () {
                 NotificationService.stopSirenSound();
               });
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.watch_outlined, color: AppTheme.primaryBerry),
+            title: Text("Raksha IoT Wearable (ESP32)", style: GoogleFonts.poppins(fontWeight: FontWeight.w500)),
+            subtitle: Text(
+              _iotService.isConnected ? "${_iotService.deviceName} (Linked)" : "Configure & Monitor ESP32",
+              style: GoogleFonts.poppins(fontSize: 11, color: _iotService.isConnected ? const Color(0xFF2E7D32) : Colors.grey),
+            ),
+            onTap: () {
+              Navigator.pop(context);
+              setState(() => _currentTabIndex = 1);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.receipt_long_outlined, color: AppTheme.primaryBerry),
+            title: Text("IoT Device Logs", style: GoogleFonts.poppins(fontWeight: FontWeight.w500)),
+            onTap: () {
+              Navigator.pop(context);
+              IotLogsDialog.show(context);
             },
           ),
           ListTile(
@@ -724,9 +748,18 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       case 0:
         return _buildCleanSosHub();
       case 1:
-        return _buildEmergencyTab();
+        return IotNodeScreen(
+          iotService: _iotService,
+          onHardwareSosTriggered: () {
+            triggerSosOutbound(
+              type: "IOT_EMERGENCY",
+              severity: "CRITICAL",
+              note: "Wearable distress trigger from Raksha IoT Node",
+            );
+          },
+        );
       case 2:
-        return _buildTipsTab();
+        return _buildEmergencyTab();
       case 3:
         return _buildCircleTab();
       default:
@@ -938,10 +971,28 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                   color: isOnline ? const Color(0xFF2E7D32) : AppTheme.primaryBerry,
                   onTap: () => _triggerFirebaseSync(),
                 ),
+                Container(height: 32, width: 1, color: const Color(0xFFE0E0E0)),
+                _buildSimpleStatusItem(
+                  icon: Icons.watch_outlined,
+                  title: _iotService.isConnected ? "${_iotService.batteryPercent}%" : "IoT Node",
+                  subtitle: _iotService.isConnected ? "Linked" : "Tap to Open",
+                  color: _iotService.isConnected ? const Color(0xFF2E7D32) : AppTheme.primaryBerry,
+                  onTap: () => setState(() => _currentTabIndex = 1),
+                ),
               ],
             ),
           ),
+          const SizedBox(height: 20),
 
+          // 5. Raksha IoT Wearable Node (ESP32 Bluetooth Band / Scream Sensor)
+          IotHardwareCard(
+            iotService: _iotService,
+            onSilencePressed: () {
+              NotificationService.stopSirenSound();
+              _iotService.silenceHardware();
+            },
+            onOpenHub: () => setState(() => _currentTabIndex = 1),
+          ),
           const SizedBox(height: 16),
         ],
       ),
@@ -1130,44 +1181,34 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             ),
           );
         }),
-      ],
-    );
-  }
-
-  // Tab 2: Safety Tips for Women
-  Widget _buildTipsTab() {
-    final tips = [
-      {
-        "title": "Offline Mesh Protection",
-        "tip": "Raksha-Net does not need internet. If you are in a basement, underground metro, or forest, your SOS hops phone-to-phone via Bluetooth and Wi-Fi Direct until it reaches help.",
-        "icon": Icons.wifi_tethering,
-      },
-      {
-        "title": "Automatic Hybrid Mode",
-        "tip": "Whenever any phone in the mesh reaches internet or cellular coverage, all pending distress alerts are automatically uploaded to Cloud and emergency services.",
-        "icon": Icons.cloud_done_rounded,
-      },
-      {
-        "title": "Night Travel & Cab Protocol",
-        "tip": "Always verify vehicle number plate before boarding. Keep your live location link active or SMS your GPS coordinates to family.",
-        "icon": Icons.directions_car_rounded,
-      },
-      {
-        "title": "5-Second False Alarm Grace",
-        "tip": "If you press SOS accidentally, you have 5 seconds to tap Cancel. This prevents false dispatches while ensuring immediate response.",
-        "icon": Icons.timer_outlined,
-      },
-    ];
-
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
+        const SizedBox(height: 24),
         Text(
-          "Safety Precautions & Guide",
+          "Safety Precautions & Offline Tips",
           style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.textDark),
         ),
         const SizedBox(height: 12),
-        ...tips.map((t) {
+        ...[
+          {
+            "title": "Offline Mesh Protection",
+            "tip": "Raksha-Net does not need internet. If you are in a basement, underground metro, or forest, your SOS hops phone-to-phone via Bluetooth and Wi-Fi Direct until it reaches help.",
+            "icon": Icons.wifi_tethering,
+          },
+          {
+            "title": "Automatic Hybrid Mode",
+            "tip": "Whenever any phone in the mesh reaches internet or cellular coverage, all pending distress alerts are automatically uploaded to Cloud and emergency services.",
+            "icon": Icons.cloud_done_rounded,
+          },
+          {
+            "title": "IoT Hardware SOS Trigger",
+            "tip": "Pressing the red button on your ESP32 wearable band (GPIO 4) or screaming loudly near the sensor (GPIO 18) instantly triggers the distress sequence.",
+            "icon": Icons.watch_outlined,
+          },
+          {
+            "title": "5-Second False Alarm Grace",
+            "tip": "If you press SOS accidentally, you have 5 seconds to tap Cancel. This prevents false dispatches while ensuring immediate response.",
+            "icon": Icons.timer_outlined,
+          },
+        ].map((t) {
           return Container(
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(16),
@@ -1188,7 +1229,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
               children: [
                 Container(
                   padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
+                  decoration: const BoxDecoration(
                     color: AppTheme.lightBlush,
                     shape: BoxShape.circle,
                   ),
@@ -1223,14 +1264,17 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             ),
           );
         }),
+        const SizedBox(height: 24),
       ],
     );
   }
 
+
+
   // Tab 3: Safety Circle (Mesh Devices & Offline Chat)
   Widget _buildCircleTab() {
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Column(
         children: [
           TabBar(
@@ -1240,6 +1284,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             labelStyle: GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 13),
             tabs: const [
               Tab(text: "Mesh Phones"),
+              Tab(text: "IoT Band"),
               Tab(text: "Offline Chat"),
             ],
           ),
@@ -1265,6 +1310,49 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                           await HiveStorageService.clearAlerts();
                           _loadLocalData();
                         },
+                      ),
+                    ],
+                  ),
+                ),
+                SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      IotHardwareCard(
+                        iotService: _iotService,
+                        onSilencePressed: () {
+                          NotificationService.stopSirenSound();
+                          _iotService.silenceHardware();
+                        },
+                      ),
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFAFAFB),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: const Color(0xFFEEEEEE)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.info_outline_rounded, color: AppTheme.primaryBerry, size: 18),
+                                const SizedBox(width: 8),
+                                Text(
+                                  "ESP32 IoT Integration",
+                                  style: GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 13),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              "The Raksha IoT Node (ESP32) links over Bluetooth Low Energy. If you press the physical SOS button on the band or shout/scream loudly near the acoustic microphone, it transmits an emergency trigger to this phone and broadcasts across the offline mesh.",
+                              style: GoogleFonts.poppins(fontSize: 12, color: const Color(0xFF616161), height: 1.4),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),

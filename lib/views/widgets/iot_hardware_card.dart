@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../../core/theme/app_theme.dart';
 import '../../services/iot_device_service.dart';
 import '../dialogs/iot_logs_dialog.dart';
 import '../dialogs/ble_scanner_dialog.dart';
@@ -6,11 +8,13 @@ import '../dialogs/ble_scanner_dialog.dart';
 class IotHardwareCard extends StatelessWidget {
   final IotDeviceService iotService;
   final VoidCallback onSilencePressed;
+  final VoidCallback? onOpenHub;
 
   const IotHardwareCard({
     super.key,
     required this.iotService,
     required this.onSilencePressed,
+    this.onOpenHub,
   });
 
   @override
@@ -19,310 +23,307 @@ class IotHardwareCard extends StatelessWidget {
     final isScanning = iotService.isScanning;
     final isAlert = iotService.isAlertActive;
 
-    Color cardBorderColor = isAlert
-        ? Colors.redAccent
-        : (isConnected ? Colors.green.withOpacity(0.5) : const Color(0xFF2B3D63));
-    Color headerBg = isAlert
-        ? Colors.red.withOpacity(0.2)
-        : (isConnected ? Colors.green.withOpacity(0.12) : const Color(0xFF1F2E4C));
-
-    return Card(
-      color: const Color(0xFF19243C),
-      elevation: 0,
-      shape: RoundedRectangleBorder(
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: cardBorderColor, width: isAlert ? 2 : 1),
+        border: Border.all(
+          color: isAlert
+              ? const Color(0xFFD32F2F)
+              : (isConnected ? const Color(0xFF2E7D32) : const Color(0xFFEEEEEE)),
+          width: isConnected || isAlert ? 1.5 : 1,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header Row: Title & Connection Status Badge
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.memory,
-                      color: isAlert ? Colors.red[700] : (isConnected ? Colors.green[700] : Colors.grey[700]),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header Row
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: isConnected ? const Color(0xFFE8F5E9) : AppTheme.lightBlush,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.watch_outlined,
+                      color: isConnected ? const Color(0xFF2E7D32) : AppTheme.primaryBerry,
                       size: 22,
                     ),
-                    const SizedBox(width: 8),
-                    const Text(
-                      "🛡️ Raksha IoT Hardware Node",
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-                GestureDetector(
-                  onTap: () => BleScannerDialog.show(context),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: isAlert
-                          ? Colors.red[700]
-                          : (isConnected
-                              ? Colors.green[700]
-                              : (isScanning ? Colors.blue[700] : Colors.orange[800])),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (isScanning)
-                          const Padding(
-                            padding: EdgeInsets.only(right: 4),
-                            child: SizedBox(
-                              width: 10,
-                              height: 10,
-                              child: CircularProgressIndicator(strokeWidth: 1.5, color: Colors.white),
-                            ),
-                          ),
-                        Text(
-                          isAlert
-                              ? "🚨 ALERT ACTIVE"
-                              : (isConnected
-                                  ? "LINKED (BLE)"
-                                  : (isScanning ? "SCANNING..." : "DISCONNECTED")),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-
-            // Hardware Device Details & Battery
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              decoration: BoxDecoration(
-                color: headerBg,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      isConnected
-                          ? "${iotService.deviceName} • BLE Linked"
-                          : "ESP32 Wearable Node • BLE 2.4GHz",
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: Colors.grey[800],
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  Row(
+                  const SizedBox(width: 10),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.battery_std, size: 14, color: Colors.green),
                       Text(
-                        "${iotService.batteryPercent}%",
-                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                        "Raksha IoT Wearable",
+                        style: GoogleFonts.poppins(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.textDark,
+                        ),
                       ),
-                      const SizedBox(width: 8),
-                      InkWell(
-                        onTap: () => IotLogsDialog.show(context),
-                        child: const Icon(Icons.history, size: 16, color: Colors.indigo),
+                      Text(
+                        isConnected ? iotService.deviceName : "ESP32 SOS Band / Pendant",
+                        style: GoogleFonts.poppins(
+                          fontSize: 11,
+                          color: const Color(0xFF757575),
+                        ),
                       ),
                     ],
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: 8),
-
-            // Status State Alert Banner
-            if (isAlert)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(8),
-                margin: const EdgeInsets.only(bottom: 8),
-                decoration: BoxDecoration(
-                  color: Colors.red[100],
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.red[400]!),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.warning, color: Colors.red, size: 20),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        iotService.triggerSourceDescription,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Colors.red,
+              GestureDetector(
+                onTap: () => BleScannerDialog.show(context),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: isAlert
+                        ? const Color(0xFFFFEBEE)
+                        : (isConnected
+                            ? const Color(0xFFE8F5E9)
+                            : (isScanning ? const Color(0xFFE3F2FD) : const Color(0xFFF5F5F5))),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: isAlert
+                          ? const Color(0xFFD32F2F)
+                          : (isConnected
+                              ? const Color(0xFF2E7D32)
+                              : (isScanning ? const Color(0xFF1976D2) : const Color(0xFFBDBDBD))),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isScanning) ...[
+                        const SizedBox(
+                          width: 10,
+                          height: 10,
+                          child: CircularProgressIndicator(strokeWidth: 1.5, color: Color(0xFF1976D2)),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      Text(
+                        isAlert
+                            ? "🚨 ALERT ACTIVE"
+                            : (isConnected
+                                ? "CONNECTED"
+                                : (isScanning ? "SCANNING..." : "DISCONNECTED")),
+                        style: GoogleFonts.poppins(
+                          color: isAlert
+                              ? const Color(0xFFD32F2F)
+                              : (isConnected
+                                  ? const Color(0xFF2E7D32)
+                                  : (isScanning ? const Color(0xFF1976D2) : const Color(0xFF616161))),
+                          fontSize: 10,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                    ),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.red[700],
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      onPressed: onSilencePressed,
-                      child: const Text("SILENCE", style: TextStyle(fontSize: 10)),
-                    ),
-                  ],
-                ),
-              )
-            else if (!isConnected)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                margin: const EdgeInsets.only(bottom: 8),
-                decoration: BoxDecoration(
-                  color: Colors.amber[50],
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.amber[300]!),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.bluetooth_searching, color: Colors.amber[900], size: 16),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        "ESP32 not linked yet. Tap 'Scan & Link BLE' to connect.",
-                        style: TextStyle(fontSize: 11, color: Colors.amber[900], fontWeight: FontWeight.w500),
-                      ),
-                    ),
-                  ],
-                ),
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text(
-                  "Status: ${iotService.triggerSourceDescription}",
-                  style: TextStyle(fontSize: 11, color: Colors.grey[700]),
+                    ],
+                  ),
                 ),
               ),
+            ],
+          ),
+          const SizedBox(height: 14),
 
-            // Hardware Pinout Chips
-            Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              children: [
-                _buildSensorChip("🔘 SOS Button", "GPIO 4", isAlert && iotService.lastTriggerSource == IotTriggerSource.button),
-                _buildSensorChip("🎙️ Scream Sensor", "GPIO 18", isAlert && iotService.lastTriggerSource == IotTriggerSource.scream),
-                _buildSensorChip("📢 Siren Buzzer", "GPIO 19", isAlert),
-                _buildSensorChip("📺 SSD1306 OLED", "I2C 21/22", false),
-              ],
+          // Battery & Telemetry Strip
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFAFAFB),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFEEEEEE)),
             ),
-            const SizedBox(height: 10),
-
-            // Interactive Controls for Testing & Demonstration
-            Row(
+            child: Row(
               children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-                      side: BorderSide(color: Colors.red[700]!),
-                      foregroundColor: Colors.red[700],
-                    ),
-                    onPressed: () => iotService.simulateHardwareTrigger(IotTriggerSource.button),
-                    icon: const Icon(Icons.touch_app, size: 14),
-                    label: const Text("Test Button SOS", style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
-                  ),
-                ),
+                const Icon(Icons.battery_charging_full, size: 16, color: Color(0xFF2E7D32)),
                 const SizedBox(width: 6),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-                      side: BorderSide(color: Colors.amber[800]!),
-                      foregroundColor: Colors.amber[900],
-                    ),
-                    onPressed: () => iotService.simulateHardwareTrigger(IotTriggerSource.scream),
-                    icon: const Icon(Icons.mic, size: 14),
-                    label: const Text("Test Scream Sensor", style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
+                Text(
+                  isConnected ? "${iotService.batteryPercent}% Battery" : "Battery: --",
+                  style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.textDark),
+                ),
+                const Spacer(),
+                InkWell(
+                  onTap: () => IotLogsDialog.show(context),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.receipt_long_outlined, size: 14, color: AppTheme.primaryBerry),
+                      const SizedBox(width: 4),
+                      Text(
+                        "Logs",
+                        style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.primaryBerry),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.indigo[700],
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-                    ),
-                    onPressed: () => iotService.triggerHardwareSiren(source: "APP_TEST"),
-                    icon: const Icon(Icons.volume_up, size: 14),
-                    label: const Text("Test Siren Buzzer", style: TextStyle(fontSize: 10)),
+          ),
+          const SizedBox(height: 12),
+
+          // Sensor Status Grid
+          Row(
+            children: [
+              Expanded(
+                child: _buildSensorChip(
+                  icon: Icons.radio_button_checked,
+                  title: "Hardware SOS Button",
+                  status: isConnected ? "Armed (Ready)" : "Offline",
+                  isActive: isConnected,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildSensorChip(
+                  icon: Icons.mic_none_outlined,
+                  title: "Acoustic Scream Sensor",
+                  status: isConnected ? "Listening" : "Offline",
+                  isActive: isConnected,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+
+          // Control Actions
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isConnected ? const Color(0xFF757575) : AppTheme.primaryBerry,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                  ),
+                  onPressed: () {
+                    if (isConnected) {
+                      iotService.disconnectDevice();
+                    } else {
+                      BleScannerDialog.show(context);
+                    }
+                  },
+                  icon: Icon(isConnected ? Icons.bluetooth_disabled : Icons.bluetooth_searching, size: 16),
+                  label: Text(
+                    isConnected ? "Disconnect" : "Scan & Pair Band",
+                    style: GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 12),
                   ),
                 ),
-                const SizedBox(width: 6),
+              ),
+              if (isConnected) ...[
+                const SizedBox(width: 10),
                 Expanded(
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: isConnected ? Colors.grey[700] : Colors.blue[700],
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: isAlert ? const Color(0xFFD32F2F) : AppTheme.primaryBerry,
+                      side: BorderSide(color: isAlert ? const Color(0xFFD32F2F) : AppTheme.primaryBerry),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
                     ),
                     onPressed: () {
-                      if (isConnected) {
+                      if (isAlert) {
                         onSilencePressed();
                       } else {
-                        BleScannerDialog.show(context);
+                        iotService.sendCustomCommand("SIREN_ON");
                       }
                     },
-                    icon: Icon(isConnected ? Icons.volume_off : Icons.bluetooth_searching, size: 14),
+                    icon: Icon(isAlert ? Icons.volume_off : Icons.volume_up, size: 16),
                     label: Text(
-                      isConnected ? "Silence Hardware" : "Scan & Link BLE",
-                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
+                      isAlert ? "Silence Siren" : "Test Siren",
+                      style: GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 12),
                     ),
                   ),
                 ),
               ],
+            ],
+          ),
+          if (onOpenHub != null) ...[
+            const SizedBox(height: 10),
+            InkWell(
+              onTap: onOpenHub,
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      "Open Full IoT Hardware Center & Pinouts",
+                      style: GoogleFonts.poppins(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.primaryBerry,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(Icons.arrow_forward_rounded, size: 14, color: AppTheme.primaryBerry),
+                  ],
+                ),
+              ),
             ),
           ],
-        ),
+        ],
       ),
     );
   }
 
-  Widget _buildSensorChip(String label, String pin, bool isActive) {
+  Widget _buildSensorChip({
+    required IconData icon,
+    required String title,
+    required String status,
+    required bool isActive,
+  }) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: isActive ? Colors.red.withOpacity(0.25) : const Color(0xFF131B2E),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: isActive ? Colors.redAccent : const Color(0xFF2B3D63),
-          width: isActive ? 1.5 : 1,
-        ),
+        color: const Color(0xFFFAFAFB),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFEEEEEE)),
       ),
-      child: Text(
-        "$label ($pin)",
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: isActive ? FontWeight.bold : FontWeight.w500,
-          color: isActive ? Colors.redAccent : Colors.white70,
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 14, color: isActive ? const Color(0xFF2E7D32) : const Color(0xFF9E9E9E)),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  title,
+                  style: GoogleFonts.poppins(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.textDark),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            status,
+            style: GoogleFonts.poppins(
+              fontSize: 10,
+              color: isActive ? const Color(0xFF2E7D32) : const Color(0xFF757575),
+              fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
+            ),
+          ),
+        ],
       ),
     );
   }
 }
-

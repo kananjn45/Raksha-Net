@@ -603,6 +603,16 @@ class IotDeviceService extends ChangeNotifier {
     onHardwareReset?.call();
   }
 
+  void disconnectDevice() => disconnect();
+
+  void sendCustomCommand(String cmd) {
+    if (cmd == "SIREN_ON") {
+      triggerHardwareSiren();
+    } else if (cmd == "RESET" || cmd == "SIREN_OFF") {
+      silenceHardware();
+    }
+  }
+
   /// Test / Demo simulation for presentations and grading
   void simulateHardwareTrigger(IotTriggerSource source) {
     if (source == IotTriggerSource.scream) {

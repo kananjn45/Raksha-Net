@@ -131,11 +131,11 @@ class MeshMessengerBox extends StatelessWidget {
                       return Container(
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
-                          color: isMe ? const Color(0xFFEFF6FF) : Colors.white,
+                          color: isMe ? AppTheme.violet50 : Colors.white,
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
                             color: isMe
-                                ? const Color(0xFFBFDBFE)
+                                ? AppTheme.violet200
                                 : AppTheme.slate200,
                             width: 0.8,
                           ),
@@ -152,8 +152,8 @@ class MeshMessengerBox extends StatelessWidget {
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.bold,
                                     color: isMe
-                                        ? const Color(0xFF1D4ED8)
-                                        : const Color(0xFF2563EB),
+                                        ? AppTheme.violet800
+                                        : AppTheme.pink600,
                                   ),
                                 ),
                                 Text(
@@ -162,7 +162,7 @@ class MeshMessengerBox extends StatelessWidget {
                                     fontSize: 9,
                                     fontWeight: FontWeight.w600,
                                     color: isMe
-                                        ? const Color(0xFF3B82F6)
+                                        ? AppTheme.violet600
                                         : AppTheme.slate400,
                                   ),
                                 ),
@@ -206,7 +206,7 @@ class MeshMessengerBox extends StatelessWidget {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
-                      borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.5),
+                      borderSide: const BorderSide(color: AppTheme.violet600, width: 1.5),
                     ),
                   ),
                   onSubmitted: (val) {
@@ -219,30 +219,36 @@ class MeshMessengerBox extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF2563EB),
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                onPressed: () {
+              InkWell(
+                onTap: () {
                   final text = controller.text.trim();
                   if (text.isNotEmpty) {
                     onSend(text);
                     controller.clear();
                   }
                 },
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: const [
-                    Text("Send", style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
-                    SizedBox(width: 4),
-                    Icon(Icons.arrow_forward_rounded, size: 14),
-                  ],
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    gradient: AppTheme.violetPinkGradient,
+                    borderRadius: BorderRadius.circular(10),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppTheme.violet600.withOpacity(0.25),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: const [
+                      Text("Send", style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Colors.white)),
+                      SizedBox(width: 4),
+                      Icon(Icons.arrow_forward_rounded, size: 14, color: Colors.white),
+                    ],
+                  ),
                 ),
               ),
             ],

@@ -90,30 +90,45 @@ class MeshDevicesSection extends StatelessWidget {
           if (devices.isEmpty)
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+              padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 14),
               decoration: BoxDecoration(
-                color: AppTheme.slate50,
+                color: const Color(0xFFFAF5FF),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppTheme.slate200),
+                border: Border.all(color: const Color(0xFFE9D5FF)),
               ),
               child: Column(
-                children: const [
-                  Icon(Icons.wifi_tethering_rounded,
-                      color: AppTheme.slate400, size: 28),
-                  SizedBox(height: 6),
-                  Text(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppTheme.violet600.withOpacity(0.12),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: const Icon(Icons.wifi_tethering_rounded,
+                        color: AppTheme.violet600, size: 24),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
                     "Listening for nearby offline mesh peers...",
                     style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.slate700,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.slate800,
                     ),
                   ),
-                  SizedBox(height: 2),
-                  Text(
+                  const SizedBox(height: 3),
+                  const Text(
                     "Ensure other smartphones have Bluetooth & Location ON.",
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: AppTheme.slate500, fontSize: 10),
+                    style: TextStyle(color: AppTheme.slate500, fontSize: 10.5),
                   ),
                 ],
               ),
@@ -135,17 +150,17 @@ class MeshDevicesSection extends StatelessWidget {
 
                 final Color nodeColor = index % 2 == 0
                     ? AppTheme.meshGreen600
-                    : AppTheme.tacticalIndigo;
+                    : AppTheme.violet600;
                 final Color nodeBg = index % 2 == 0
                     ? AppTheme.meshGreen50
-                    : AppTheme.tacticalIndigoTint;
+                    : AppTheme.violet50;
 
                 return Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: AppTheme.slate50,
+                    color: const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppTheme.slate200),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
                   ),
                   child: Row(
                     children: [
@@ -208,15 +223,15 @@ class MeshDevicesSection extends StatelessWidget {
                             color: isConnected
                                 ? AppTheme.meshGreen50
                                 : (isConnecting
-                                    ? AppTheme.warningAmberTint
-                                    : const Color(0xFFEEF2FF)),
+                                    ? AppTheme.pink50
+                                    : AppTheme.violet50),
                             borderRadius: BorderRadius.circular(6),
                             border: Border.all(
                               color: isConnected
                                   ? AppTheme.meshGreen500
                                   : (isConnecting
-                                      ? AppTheme.warningAmber
-                                      : const Color(0xFFC7D2FE)),
+                                      ? AppTheme.pink500
+                                      : AppTheme.violet200),
                               width: 0.8,
                             ),
                           ),
@@ -228,8 +243,8 @@ class MeshDevicesSection extends StatelessWidget {
                               color: isConnected
                                   ? AppTheme.meshGreen700
                                   : (isConnecting
-                                      ? AppTheme.warningAmber
-                                      : AppTheme.tacticalIndigo),
+                                      ? AppTheme.pink600
+                                      : AppTheme.violet700),
                             ),
                           ),
                         ),

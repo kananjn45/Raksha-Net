@@ -142,11 +142,18 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: AppTheme.tacticalIndigoTint,
+                  gradient: AppTheme.violetPinkGradient,
                   shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppTheme.violet600.withOpacity(0.3),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
                 ),
                 child: const Icon(Icons.bluetooth_searching_rounded,
-                    color: AppTheme.tacticalIndigo, size: 22),
+                    color: Colors.white, size: 20),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -154,17 +161,18 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      "Link Raksha IoT Wearable",
+                      "Link Raksha Wearable",
                       style: TextStyle(
                         fontSize: 16,
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w900,
                         color: AppTheme.slate900,
+                        letterSpacing: -0.2,
                       ),
                     ),
                     Text(
                       isScanning
                           ? "Scanning 2.4GHz BLE spectrum..."
-                          : "${sortedDevices.length} devices discovered nearby",
+                          : "${sortedDevices.length} device(s) discovered nearby",
                       style: const TextStyle(
                           fontSize: 11.5, color: AppTheme.slate500),
                     ),
@@ -176,15 +184,15 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
                   width: 18,
                   height: 18,
                   child: CircularProgressIndicator(
-                    strokeWidth: 2,
+                    strokeWidth: 2.2,
                     valueColor: AlwaysStoppedAnimation<Color>(
-                        AppTheme.tacticalIndigo),
+                        AppTheme.violet600),
                   ),
                 )
               else
                 IconButton(
                   icon: const Icon(Icons.refresh_rounded,
-                      color: AppTheme.tacticalIndigo),
+                      color: AppTheme.violet600),
                   tooltip: "Scan Again",
                   onPressed: () => widget.iotService
                       .scanForBleDevices(autoConnect: false),
@@ -192,7 +200,7 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
             ],
           ),
           const SizedBox(height: 12),
-          const Divider(height: 1, color: AppTheme.slate200),
+          const Divider(height: 1, color: Color(0xFFF1F5F9)),
           const SizedBox(height: 8),
 
           // Device List
@@ -201,33 +209,64 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
               padding: const EdgeInsets.symmetric(vertical: 36),
               child: Column(
                 children: [
-                  Icon(
-                    isScanning
-                        ? Icons.radar_rounded
-                        : Icons.bluetooth_disabled_rounded,
-                    size: 46,
-                    color: AppTheme.slate300,
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      color: AppTheme.violet50,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      isScanning
+                          ? Icons.radar_rounded
+                          : Icons.bluetooth_disabled_rounded,
+                      size: 32,
+                      color: AppTheme.violet600,
+                    ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   Text(
                     isScanning
                         ? "Searching for Raksha-IoT-SOS...\nKeep your ESP32 node within range."
                         : "No BLE devices discovered yet.\nCheck that Bluetooth and Location are ON.",
                     textAlign: TextAlign.center,
                     style: const TextStyle(
-                        fontSize: 12, color: AppTheme.slate600),
+                        fontSize: 12, color: AppTheme.slate600, height: 1.3),
                   ),
                   const SizedBox(height: 16),
                   if (!isScanning)
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.tacticalIndigo,
-                        foregroundColor: Colors.white,
+                    InkWell(
+                      onTap: () => widget.iotService.scanForBleDevices(autoConnect: false),
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+                        decoration: BoxDecoration(
+                          gradient: AppTheme.violetPinkGradient,
+                          borderRadius: BorderRadius.circular(10),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppTheme.pink500.withOpacity(0.3),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: const [
+                            Icon(Icons.refresh_rounded, size: 16, color: Colors.white),
+                            SizedBox(width: 6),
+                            Text(
+                              "Scan Again",
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      onPressed: () => widget.iotService
-                          .scanForBleDevices(autoConnect: false),
-                      icon: const Icon(Icons.refresh_rounded, size: 16),
-                      label: const Text("Scan Again"),
                     ),
                 ],
               ),
@@ -261,24 +300,32 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
 
                   return Container(
                     decoration: BoxDecoration(
-                      color: isEsp ? AppTheme.meshGreen50 : AppTheme.slate50,
-                      borderRadius: BorderRadius.circular(10),
+                      color: isEsp ? const Color(0xFFFAF5FF) : const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: isEsp
-                            ? AppTheme.meshGreen500.withOpacity(0.6)
-                            : AppTheme.slate200,
-                        width: isEsp ? 1.4 : 1,
+                            ? AppTheme.violet300
+                            : const Color(0xFFE2E8F0),
+                        width: isEsp ? 1.5 : 1,
                       ),
                     ),
                     child: ListTile(
                       contentPadding:
-                          const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-                      leading: Icon(
-                        isEsp ? Icons.memory_rounded : Icons.bluetooth_rounded,
-                        color: isEsp
-                            ? AppTheme.meshGreen600
-                            : AppTheme.slate400,
-                        size: 26,
+                          const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      leading: Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: isEsp ? AppTheme.violet100 : const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          isEsp ? Icons.memory_rounded : Icons.bluetooth_rounded,
+                          color: isEsp
+                              ? AppTheme.violet700
+                              : AppTheme.slate500,
+                          size: 22,
+                        ),
                       ),
                       title: Row(
                         children: [
@@ -287,10 +334,10 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
                               name,
                               style: TextStyle(
                                 fontWeight:
-                                    isEsp ? FontWeight.bold : FontWeight.w500,
+                                    isEsp ? FontWeight.w800 : FontWeight.w600,
                                 fontSize: 13,
                                 color: isEsp
-                                    ? AppTheme.meshGreen700
+                                    ? AppTheme.violet900
                                     : AppTheme.slate800,
                               ),
                               overflow: TextOverflow.ellipsis,
@@ -299,10 +346,10 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
                           if (isEsp)
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 6, vertical: 2),
+                                  horizontal: 7, vertical: 2),
                               decoration: BoxDecoration(
-                                color: AppTheme.meshGreen600,
-                                borderRadius: BorderRadius.circular(4),
+                                gradient: AppTheme.violetPinkGradient,
+                                borderRadius: BorderRadius.circular(6),
                               ),
                               child: const Text(
                                 "ESP32",
@@ -328,29 +375,39 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
                                 valueColor: AlwaysStoppedAnimation<Color>(
-                                    AppTheme.meshGreen600),
+                                    AppTheme.violet600),
                               ),
                             )
-                          : ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: isEsp
-                                    ? AppTheme.meshGreen700
-                                    : AppTheme.tacticalIndigo,
-                                foregroundColor: Colors.white,
+                          : InkWell(
+                              onTap: () => _handleConnect(result),
+                              borderRadius: BorderRadius.circular(8),
+                              child: Container(
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 12, vertical: 6),
-                                elevation: 0,
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                shape: RoundedRectangleBorder(
+                                    horizontal: 14, vertical: 7),
+                                decoration: BoxDecoration(
+                                  gradient: isEsp ? AppTheme.violetPinkGradient : null,
+                                  color: isEsp ? null : AppTheme.violet600,
                                   borderRadius: BorderRadius.circular(8),
+                                  boxShadow: isEsp
+                                      ? [
+                                          BoxShadow(
+                                            color: AppTheme.pink500.withOpacity(0.3),
+                                            blurRadius: 6,
+                                            offset: const Offset(0, 2),
+                                          ),
+                                        ]
+                                      : null,
+                                ),
+                                child: const Text(
+                                  "LINK",
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white,
+                                    letterSpacing: 0.4,
+                                  ),
                                 ),
                               ),
-                              onPressed: () => _handleConnect(result),
-                              child: const Text("LINK",
-                                  style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold)),
                             ),
                     ),
                   );
@@ -358,24 +415,25 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
               ),
             ),
 
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           // Tip Footer
           Container(
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: AppTheme.slate100,
-              borderRadius: BorderRadius.circular(8),
+              color: const Color(0xFFFAF5FF),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFE9D5FF)),
             ),
             child: Row(
               children: const [
                 Icon(Icons.info_outline_rounded,
-                    size: 14, color: AppTheme.slate500),
+                    size: 15, color: AppTheme.violet600),
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     "Tip: Turn ON Bluetooth & GPS on phone. ESP32 red power LED must be lit.",
                     style:
-                        TextStyle(fontSize: 10, color: AppTheme.slate600),
+                        TextStyle(fontSize: 10.5, color: AppTheme.violet900, fontWeight: FontWeight.w500),
                   ),
                 ),
               ],

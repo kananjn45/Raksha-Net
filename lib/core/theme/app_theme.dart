@@ -29,6 +29,7 @@ class AppTheme {
   static const Color violet600 = Color(0xFF7C3AED);
   static const Color violet500 = Color(0xFF8B5CF6);
   static const Color violet400 = Color(0xFFA78BFA);
+  static const Color violet300 = Color(0xFFC4B5FD);
   static const Color violet200 = Color(0xFFDDD6FE);
   static const Color violet100 = Color(0xFFEDE9FE);
   static const Color violet50 = Color(0xFFF5F3FF);

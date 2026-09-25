@@ -47,7 +47,7 @@ class IotHardwareCard extends StatelessWidget {
             Container(
               color: isAlert
                   ? AppTheme.crimson50
-                  : (isConnected ? AppTheme.meshGreen50 : AppTheme.slate50),
+                  : (isConnected ? const Color(0xFFF0FDF4) : const Color(0xFFFAF5FF)),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -60,12 +60,24 @@ class IotHardwareCard extends StatelessWidget {
                           width: 38,
                           height: 38,
                           decoration: BoxDecoration(
+                            gradient: isAlert
+                                ? null
+                                : (isConnected ? null : AppTheme.violetPinkGradient),
                             color: isAlert
                                 ? AppTheme.crimson100
                                 : (isConnected
                                     ? AppTheme.meshGreen100
-                                    : AppTheme.slate200),
+                                    : null),
                             borderRadius: BorderRadius.circular(10),
+                            boxShadow: !isConnected && !isAlert
+                                ? [
+                                    BoxShadow(
+                                      color: AppTheme.violet600.withOpacity(0.25),
+                                      blurRadius: 8,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ]
+                                : null,
                           ),
                           child: Icon(
                             Icons.watch_rounded,
@@ -74,7 +86,7 @@ class IotHardwareCard extends StatelessWidget {
                                 ? AppTheme.crimson700
                                 : (isConnected
                                     ? AppTheme.meshGreen700
-                                    : AppTheme.slate600),
+                                    : Colors.white),
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -88,7 +100,7 @@ class IotHardwareCard extends StatelessWidget {
                                     child: Text(
                                       isConnected
                                           ? "Raksha Smart Pendant"
-                                          : "Raksha Wearable",
+                                          : "Raksha Smart Pendant",
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontSize: 13.5,
@@ -102,7 +114,7 @@ class IotHardwareCard extends StatelessWidget {
                                   const SizedBox(width: 6),
                                   Container(
                                     padding: const EdgeInsets.symmetric(
-                                        horizontal: 6, vertical: 2),
+                                        horizontal: 7, vertical: 2),
                                     decoration: BoxDecoration(
                                       color: Colors.white,
                                       borderRadius: BorderRadius.circular(6),
@@ -111,8 +123,8 @@ class IotHardwareCard extends StatelessWidget {
                                             ? AppTheme.crimson500
                                             : (isConnected
                                                 ? AppTheme.meshGreen500
-                                                : AppTheme.slate300),
-                                        width: 0.8,
+                                                : AppTheme.violet300),
+                                        width: 0.9,
                                       ),
                                     ),
                                     child: Text(
@@ -122,7 +134,7 @@ class IotHardwareCard extends StatelessWidget {
                                               ? "PAIRED"
                                               : (isScanning
                                                   ? "SEARCHING..."
-                                                  : "DISCONNECTED")),
+                                                  : "STANDBY")),
                                       style: TextStyle(
                                         fontSize: 8.5,
                                         fontWeight: FontWeight.w800,
@@ -131,7 +143,7 @@ class IotHardwareCard extends StatelessWidget {
                                             ? AppTheme.crimson700
                                             : (isConnected
                                                 ? AppTheme.meshGreen700
-                                                : AppTheme.slate600),
+                                                : AppTheme.violet700),
                                       ),
                                     ),
                                   ),
@@ -185,26 +197,34 @@ class IotHardwareCard extends StatelessWidget {
                   else
                     InkWell(
                       onTap: () => BleScannerDialog.show(context),
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(10),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 5),
+                            horizontal: 12, vertical: 6),
                         decoration: BoxDecoration(
-                          color: AppTheme.crimson600,
-                          borderRadius: BorderRadius.circular(8),
+                          gradient: AppTheme.violetPinkGradient,
+                          borderRadius: BorderRadius.circular(10),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppTheme.pink500.withOpacity(0.28),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
                         ),
                         child: const Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(Icons.bluetooth_searching_rounded,
                                 size: 14, color: Colors.white),
-                            SizedBox(width: 4),
+                            SizedBox(width: 5),
                             Text(
                               "Pair",
                               style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
                                 color: Colors.white,
+                                letterSpacing: 0.3,
                               ),
                             ),
                           ],
@@ -284,7 +304,6 @@ class IotHardwareCard extends StatelessWidget {
                       ),
                     ),
                   ],
-
                   // 3 Safety Sensor Protections Row
                   Row(
                     children: [
@@ -294,8 +313,9 @@ class IotHardwareCard extends StatelessWidget {
                           label: "SOS Button",
                           status: isConnected ? "Armed" : "Standby",
                           isActive: isConnected,
-                          color: AppTheme.crimson600,
-                          bg: AppTheme.crimson50,
+                          color: AppTheme.pink600,
+                          bg: const Color(0xFFFFF1F2),
+                          borderColor: const Color(0xFFFECDD3),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -305,8 +325,9 @@ class IotHardwareCard extends StatelessWidget {
                           label: "Scream Sensor",
                           status: isConnected ? "Active" : "Standby",
                           isActive: isConnected,
-                          color: const Color(0xFF2563EB),
-                          bg: const Color(0xFFEFF6FF),
+                          color: AppTheme.violet600,
+                          bg: const Color(0xFFFAF5FF),
+                          borderColor: const Color(0xFFE9D5FF),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -316,8 +337,9 @@ class IotHardwareCard extends StatelessWidget {
                           label: "105dB Siren",
                           status: isConnected ? "Ready" : "Standby",
                           isActive: isConnected,
-                          color: AppTheme.meshGreen700,
-                          bg: AppTheme.meshGreen50,
+                          color: AppTheme.meshGreen600,
+                          bg: const Color(0xFFF0FDF4),
+                          borderColor: const Color(0xFFBBF7D0),
                         ),
                       ),
                     ],
@@ -375,14 +397,14 @@ class IotHardwareCard extends StatelessWidget {
                           child: Container(
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                              color: AppTheme.slate100,
+                              color: AppTheme.violet50,
                               borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: AppTheme.slate200),
+                              border: Border.all(color: AppTheme.violet200),
                             ),
                             child: const Icon(
                               Icons.settings_bluetooth_rounded,
                               size: 18,
-                              color: AppTheme.slate600,
+                              color: AppTheme.violet700,
                             ),
                           ),
                         ),
@@ -405,37 +427,54 @@ class IotHardwareCard extends StatelessWidget {
     required bool isActive,
     required Color color,
     required Color bg,
+    required Color borderColor,
   }) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
       decoration: BoxDecoration(
-        color: isActive ? bg : AppTheme.slate50,
-        borderRadius: BorderRadius.circular(10),
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: isActive ? color.withOpacity(0.25) : AppTheme.slate200,
+          color: borderColor,
+          width: 1,
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 16, color: isActive ? color : AppTheme.slate400),
-          const SizedBox(height: 4),
+          Container(
+            padding: const EdgeInsets.all(5),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: color.withOpacity(0.12),
+                  blurRadius: 4,
+                  offset: const Offset(0, 1),
+                ),
+              ],
+            ),
+            child: Icon(icon, size: 15, color: color),
+          ),
+          const SizedBox(height: 7),
           Text(
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.bold,
-              color: isActive ? AppTheme.slate800 : AppTheme.slate500,
+            style: const TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.slate800,
             ),
           ),
+          const SizedBox(height: 1),
           Text(
             status,
             style: TextStyle(
-              fontSize: 9,
-              fontWeight: FontWeight.w600,
-              color: isActive ? color : AppTheme.slate400,
+              fontSize: 9.5,
+              fontWeight: FontWeight.w700,
+              color: color,
             ),
           ),
         ],
@@ -443,3 +482,4 @@ class IotHardwareCard extends StatelessWidget {
     );
   }
 }
+

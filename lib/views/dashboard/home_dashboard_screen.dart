@@ -1410,9 +1410,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
             decoration: BoxDecoration(
-              color: AppTheme.slate50,
+              color: const Color(0xFFFAF5FF),
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppTheme.slate200),
+              border: Border.all(color: const Color(0xFFE9D5FF)),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,

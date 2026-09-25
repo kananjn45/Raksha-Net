@@ -11,11 +11,6 @@ class EmergencyAlert {
   String? syncTimestamp;
   String? gatewayNodeId;
   List<String> relayPath;
-  String escalationPhase; // 'LOCAL_BYSTANDER' or 'SILENT_DEEP_HOP'
-  bool isSilentHop;
-  double? gnssAccuracy;
-  double? gnssAltitude;
-  String? acknowledgedBy;
 
   EmergencyAlert({
     required this.alertId,
@@ -30,11 +25,6 @@ class EmergencyAlert {
     this.syncTimestamp,
     this.gatewayNodeId,
     List<String>? relayPath,
-    this.escalationPhase = 'LOCAL_BYSTANDER',
-    this.isSilentHop = false,
-    this.gnssAccuracy,
-    this.gnssAltitude,
-    this.acknowledgedBy,
   }) : relayPath = relayPath ?? [senderId];
 
   factory EmergencyAlert.fromJson(Map<String, dynamic> json) {
@@ -61,11 +51,6 @@ class EmergencyAlert {
       syncTimestamp: json['sync_timestamp'],
       gatewayNodeId: json['gateway_node_id'],
       relayPath: path,
-      escalationPhase: json['escalation_phase'] ?? 'LOCAL_BYSTANDER',
-      isSilentHop: json['is_silent_hop'] ?? false,
-      gnssAccuracy: (json['gnss_accuracy'] as num?)?.toDouble(),
-      gnssAltitude: (json['gnss_altitude'] as num?)?.toDouble(),
-      acknowledgedBy: json['acknowledged_by'],
     );
   }
 
@@ -83,11 +68,6 @@ class EmergencyAlert {
       'sync_timestamp': syncTimestamp,
       'gateway_node_id': gatewayNodeId,
       'relay_path': relayPath,
-      'escalation_phase': escalationPhase,
-      'is_silent_hop': isSilentHop,
-      'gnss_accuracy': gnssAccuracy,
-      'gnss_altitude': gnssAltitude,
-      'acknowledged_by': acknowledgedBy,
     };
   }
 }

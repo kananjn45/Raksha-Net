@@ -5,13 +5,13 @@ import '../../data/models/emergency_alert.dart';
 
 class SavedAlertsList extends StatelessWidget {
   final List<EmergencyAlert> savedAlerts;
-  final VoidCallback? onPreloadDemo;
+  final VoidCallback onPreloadDemo;
   final VoidCallback onClear;
 
   const SavedAlertsList({
     super.key,
     required this.savedAlerts,
-    this.onPreloadDemo,
+    required this.onPreloadDemo,
     required this.onClear,
   });
 
@@ -40,10 +40,10 @@ class SavedAlertsList extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.history_rounded, size: 18, color: AppTheme.crimson700),
+                  const Text("💾", style: TextStyle(fontSize: 16)),
                   const SizedBox(width: 8),
                   const Text(
-                    "Incident History & Logs",
+                    "Saved SOS Alerts (Hive DB)",
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.bold,
@@ -58,7 +58,7 @@ class SavedAlertsList extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
-                      "${savedAlerts.length} Recorded",
+                      "${savedAlerts.length} Cached",
                       style: const TextStyle(
                         fontSize: 9.5,
                         fontWeight: FontWeight.w800,
@@ -68,29 +68,56 @@ class SavedAlertsList extends StatelessWidget {
                   ),
                 ],
               ),
-              if (savedAlerts.isNotEmpty)
-                InkWell(
-                  onTap: onClear,
-                  borderRadius: BorderRadius.circular(6),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                    child: Row(
-                      children: const [
-                        Icon(Icons.delete_outline_rounded,
-                            size: 13, color: AppTheme.crimson600),
-                        SizedBox(width: 2),
-                        Text(
-                          "Clear",
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: AppTheme.crimson600,
+              Row(
+                children: [
+                  InkWell(
+                    onTap: onPreloadDemo,
+                    borderRadius: BorderRadius.circular(6),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                      child: Row(
+                        children: const [
+                          Icon(Icons.dataset_rounded, size: 13, color: Color(0xFF2563EB)),
+                          SizedBox(width: 3),
+                          Text(
+                            "Demo Data",
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF2563EB),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
+                  if (savedAlerts.isNotEmpty) ...[
+                    const SizedBox(width: 4),
+                    InkWell(
+                      onTap: onClear,
+                      borderRadius: BorderRadius.circular(6),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                        child: Row(
+                          children: const [
+                            Icon(Icons.delete_outline_rounded,
+                                size: 13, color: AppTheme.crimson600),
+                            SizedBox(width: 2),
+                            Text(
+                              "Clear",
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: AppTheme.crimson600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ],
           ),
           const SizedBox(height: 10),
@@ -99,16 +126,16 @@ class SavedAlertsList extends StatelessWidget {
           if (savedAlerts.isEmpty)
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 12),
+              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
               decoration: BoxDecoration(
                 color: AppTheme.slate50,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: AppTheme.slate200),
               ),
               child: const Text(
-                "No recent emergency incidents recorded.\nWhen an SOS distress signal is triggered, hops and delivery logs will appear here.",
+                "No emergency alerts stored in local offline Hive DB yet.\nTap 'Demo Data' to pre-load sample mesh incident alerts!",
                 textAlign: TextAlign.center,
-                style: TextStyle(color: AppTheme.slate400, fontSize: 11, height: 1.4),
+                style: TextStyle(color: AppTheme.slate400, fontSize: 11),
               ),
             )
           else

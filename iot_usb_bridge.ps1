@@ -207,10 +207,6 @@ try {
                     
                     if ($line.Contains("SOS_TRIGGERED")) {
                         Write-Host "[$timestamp] 🚨 ESP32 ALERT TRIGGERED -> Sending to Phone: $line" -ForegroundColor Red
-                    } elseif ($line.Contains("SILENT_MESH_RELAY") -or $line.Contains("SILENT_HOP")) {
-                        Write-Host "[$timestamp] 🔇 ESP32 STEALTH SILENT HOP -> Sending to Phone: $line" -ForegroundColor Yellow
-                    } elseif ($line.Contains("EMERGENCY_DISPATCH_ACK") -or $line.Contains("POLICE_112_ACK")) {
-                        Write-Host "[$timestamp] 🚓 POLICE 112 DISPATCH ACK -> Sending to Phone: $line" -ForegroundColor Cyan
                     } elseif ($line.Contains("ALERT_RESET")) {
                         Write-Host "[$timestamp] 🛡️ ESP32 ALERT RESET -> Sending to Phone: $line" -ForegroundColor Green
                     } elseif ($line.Contains("HEARTBEAT")) {

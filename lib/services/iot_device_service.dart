@@ -44,8 +44,6 @@ class IotDeviceService extends ChangeNotifier {
   // Callback to main application when hardware detects emergency
   Function(IotTriggerSource source, String note)? onHardwareSosTriggered;
   Function()? onHardwareReset;
-  Function(String alertId, int hopsLeft)? onSilentMeshRelayReceived;
-  Function(String alertId)? onEmergencyDispatchAckReceived;
 
   final List<ScanResult> _discoveredBleDevices = [];
   bool _isScanning = false;
@@ -79,13 +77,9 @@ class IotDeviceService extends ChangeNotifier {
   void init({
     Function(IotTriggerSource source, String note)? onSos,
     Function()? onReset,
-    Function(String alertId, int hopsLeft)? onSilentMeshRelay,
-    Function(String alertId)? onEmergencyDispatchAck,
   }) {
     onHardwareSosTriggered = onSos;
     onHardwareReset = onReset;
-    onSilentMeshRelayReceived = onSilentMeshRelay;
-    onEmergencyDispatchAckReceived = onEmergencyDispatchAck;
     _log("Initialized Raksha IoT Service.");
 
     // Start background UDP and TCP socket listeners for local Wi-Fi and USB-ADB cable bridge
@@ -440,43 +434,11 @@ class IotDeviceService extends ChangeNotifier {
       final data = jsonDecode(text);
       if (data is Map) {
         final event = (data['event'] ?? '').toString().toUpperCase();
-        final type = (data['type'] ?? '').toString().toUpperCase();
         final src = (data['source'] ?? '').toString().toUpperCase();
-
-        // Update battery telemetry if present
-        if (data['battery'] != null) {
-          final b = int.tryParse(data['battery'].toString());
-          if (b != null && b > 0) {
-            _batteryPercent = b;
-          }
-        }
 
         // Prevent echo loop: Ignore events that originated from the phone/app
         if (src.contains("REMOTE") || src.contains("PHONE") || src.contains("APP")) {
           _log("ℹ️ Remote siren echo ignored.");
-          return;
-        }
-
-        // Handle Emergency Dispatch ACK from Police 112 Gateway
-        if (type == "EMERGENCY_DISPATCH_ACK" ||
-            event == "EMERGENCY_DISPATCH_ACK" ||
-            event == "POLICE_112_ACK_CONFIRMED") {
-          final alertId = (data['alertId'] ?? '').toString();
-          _log("🚓 [POLICE 112 ACK] Dispatch confirmed for incident $alertId via IoT Radio Bridge!");
-          _isAlertActive = false;
-          notifyListeners();
-          onEmergencyDispatchAckReceived?.call(alertId);
-          return;
-        }
-
-        // Handle Phase 2 Silent Mesh Relay from nearby IoT node
-        if (event == "SILENT_MESH_RELAY" || event == "SILENT_HOP") {
-          final alertId = (data['alertId'] ?? 'ALERT').toString();
-          final hopsLeft = int.tryParse((data['hopsLeft'] ?? 0).toString()) ?? 0;
-          _log("🔇 [SILENT MESH RELAY] Received stealth RF packet ($alertId, Hops left: $hopsLeft)");
-          _isAlertActive = false;
-          notifyListeners();
-          onSilentMeshRelayReceived?.call(alertId, hopsLeft);
           return;
         }
 
@@ -521,19 +483,7 @@ class IotDeviceService extends ChangeNotifier {
       return;
     }
 
-    if (upper.contains("EMERGENCY_DISPATCH_ACK") || upper.contains("POLICE_112_ACK")) {
-      _isAlertActive = false;
-      _log("🚓 Police 112 ACK confirmed on hardware bridge.");
-      notifyListeners();
-      onEmergencyDispatchAckReceived?.call("ALT_CONFIRMED");
-      return;
-    } else if (upper.contains("SILENT_MESH_RELAY") || upper.contains("SILENT_HOP")) {
-      _isAlertActive = false;
-      _log("🔇 Silent hop relayed via hardware bridge.");
-      notifyListeners();
-      onSilentMeshRelayReceived?.call("ALT_SILENT", 5);
-      return;
-    } else if (upper.contains("SCREAM") || (upper.contains("MIC") && upper.contains("SOS"))) {
+    if (upper.contains("SCREAM") || (upper.contains("MIC") && upper.contains("SOS"))) {
       handleHardwareTrigger(
         IotTriggerSource.scream,
         "High decibel acoustic distress detected by Raksha wearable microphone",
@@ -648,54 +598,6 @@ class IotDeviceService extends ChangeNotifier {
 
     notifyListeners();
     onHardwareReset?.call();
-  }
-
-  /// Mobile app commands hardware to enter Phase 2 Silent Deep Hop Stealth Mode
-  /// (Mutes local physical sirens/LEDs to protect victim, but keeps RF ESP-NOW forwarding active with higher TTL)
-  void enterSilentStealthMode({String? alertId, int ttlHops = 8}) {
-    _isAlertActive = false;
-    final cmd = alertId != null
-        ? "SILENT_HOP:$alertId:$ttlHops\n"
-        : "SILENT_MODE\n";
-
-    _log("🔇 Transmitting stealth command '$cmd' to ESP32: Siren muted, RF Hops active.");
-
-    if (_commandCharacteristic != null) {
-      try {
-        _commandCharacteristic!.write(utf8.encode(cmd), withoutResponse: true);
-      } catch (e) {
-        _log("BLE write error: $e");
-      }
-    }
-
-    if (_connectedTcpClient != null) {
-      try {
-        _connectedTcpClient!.write(cmd);
-      } catch (_) {}
-    }
-
-    notifyListeners();
-  }
-
-  /// Forward Emergency Dispatch ACK (from Police 112 gateway) to IoT hardware
-  void sendDispatchAckToHardware(String alertId) {
-    final cmd = "ACK:$alertId\n";
-    _log("🛡️ Forwarding Police 112 ACK to ESP32 hardware: $cmd");
-
-    if (_commandCharacteristic != null) {
-      try {
-        _commandCharacteristic!.write(utf8.encode(cmd), withoutResponse: true);
-      } catch (e) {
-        _log("BLE write error: $e");
-      }
-    }
-
-    if (_connectedTcpClient != null) {
-      try {
-        _connectedTcpClient!.write(cmd);
-      } catch (_) {}
-    }
-    notifyListeners();
   }
 
   void _sendUdpBroadcast(String msg) {

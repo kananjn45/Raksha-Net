@@ -10,8 +10,6 @@ class AppTheme {
   static const Color crimson100 = Color(0xFFFEE2E2);
   static const Color crimson50 = Color(0xFFFEF2F2);
 
-  static const Color meshGreen900 = Color(0xFF14532D);
-  static const Color meshGreen800 = Color(0xFF166534);
   static const Color meshGreen700 = Color(0xFF15803D);
   static const Color meshGreen600 = Color(0xFF16A34A);
   static const Color meshGreen500 = Color(0xFF22C55E);

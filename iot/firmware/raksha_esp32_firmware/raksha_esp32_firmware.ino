@@ -1,10 +1,58 @@
+/*
+ * =========================================================================================
+ * 🛡️ RAKSHA ESP32 EMERGENCY NODE v3.4 (INITIATOR & MODERATOR MESH)
+ * =========================================================================================
+ * ⚠️ REQUIRED ARDUINO IDE COMPILATION SETTING:
+ * Because this firmware includes BOTH the Bluetooth Low Energy (BLE) stack and the ESP-NOW 
+ * 2.4GHz Wi-Fi Radio Mesh, the compiled binary is ~1.6MB. The default ESP32 Arduino partition 
+ * scheme allocates only 1.25MB (1310720 bytes) to the sketch ("Default 4MB with spiffs").
+ *
+ * TO RESOLVE "text section exceeds available space in board (129%)":
+ *   1. In Arduino IDE, click on "Tools" in the top menu bar.
+ *   2. Go to "Partition Scheme".
+ *   3. Select "Huge APP (3MB No OTA/1MB SPIFFS)" 
+ *      (or "Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)").
+ *   4. Click "Verify" or "Upload".
+ *
+ * Your sketch will now use only ~53% of the 3MB space and upload smoothly to any ESP32!
+ * =========================================================================================
+ */
+
+// =========================================================================================
+// 🚀 FLASH STORAGE MODE SELECTOR:
+// -----------------------------------------------------------------------------------------
+// If you see: "Sketch uses 1693855 bytes (129%). text section exceeds available space"
+//
+// YOU HAVE TWO EASY WAYS TO SOLVE THIS:
+//
+// SOLUTION 1 (RECOMMENDED - KEEPS FULL BLUETOOTH + ESP-NOW MESH):
+//   In Arduino IDE:
+//   1. Go to "Tools" -> "Board" -> "esp32" -> Select "ESP32 Dev Module"
+//      (NOTE: If your board is set to "DOIT ESP32 DEVKIT V1", "Partition Scheme" is hidden!
+//       Selecting "ESP32 Dev Module" unlocks the partition menu for all ESP32 chips!)
+//   2. Go to "Tools" -> "Partition Scheme" -> Select "Huge APP (3MB No OTA/1MB SPIFFS)"
+//   3. Click Upload. The sketch will use only 53% of the 3MB flash!
+//
+// SOLUTION 2 (ZERO-SETTING FIX - FITS IN DEFAULT 1.2MB FLASH):
+//   Change "#define ENABLE_BLE 1" below to "#define ENABLE_BLE 0".
+//   This disables the heavy 1MB Bluedroid Bluetooth stack.
+//   The sketch drops to ~620KB (47% of 1.3MB) and compiles INSTANTLY on ANY board!
+//   (You can still bridge events to phone via USB Serial Bridge or ESP-NOW mesh).
+// =========================================================================================
+#define ENABLE_BLE 1
+
 #include <Wire.h>
 #include <Adafruit_GFX.h>
+#define SSD1306_NO_SPLASH
 #include <Adafruit_SSD1306.h>
+
+#if ENABLE_BLE
 #include <BLEDevice.h>
 #include <BLEServer.h>
 #include <BLEUtils.h>
 #include <BLE2902.h>
+#endif
+
 #include <WiFi.h>
 #include <esp_now.h>
 #include <esp_wifi.h>
@@ -31,11 +79,16 @@
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 
 // BLE Server & Characteristics
+#if ENABLE_BLE
 BLEServer* pServer = NULL;
 BLECharacteristic* pAlertCharacteristic = NULL;
 BLECharacteristic* pCommandCharacteristic = NULL;
 bool deviceConnected = false;
 bool oldDeviceConnected = false;
+#else
+bool deviceConnected = false;
+bool oldDeviceConnected = false;
+#endif
 
 // ================= ESP-NOW HARDWARE MESH (MODERATOR & RELAY) =================
 // 41-byte packed radio packet broadcasted directly between ESP32 nodes (up to 200m+)
@@ -126,6 +179,7 @@ void onEspNowRecv(const uint8_t *mac, const uint8_t *incomingData, int len) {
 }
 #endif
 
+#if ENABLE_BLE
 // ================= BLE SERVER CALLBACKS =================
 class ServerCallbacks: public BLEServerCallbacks {
   void onConnect(BLEServer* pServer) {
@@ -152,6 +206,7 @@ class CommandCallbacks: public BLECharacteristicCallbacks {
     }
   }
 };
+#endif
 
 void setup() {
   Serial.begin(115200);
@@ -224,6 +279,7 @@ void setup() {
     Serial.println("{\"error\":\"ESP_NOW_INIT_FAILED\"}");
   }
 
+#if ENABLE_BLE
   // ================= 3. INITIALIZE BLE GATT SERVER =================
   BLEDevice::init(DEVICE_NAME);
   pServer = BLEDevice::createServer();
@@ -262,11 +318,15 @@ void setup() {
   pAdvertising->setMinPreferred(0x12);
   BLEDevice::startAdvertising();
   Serial.println("{\"status\":\"BLE_ADVERTISING_ACTIVE\",\"device\":\"" DEVICE_NAME "\"}");
+#else
+  Serial.println("{\"status\":\"ESP_NOW_ONLY_ACTIVE\",\"ble\":\"DISABLED_FOR_1.2MB_FLASH\"}");
+#endif
 
   renderSafeScreen();
 }
 
 void loop() {
+#if ENABLE_BLE
   // 1. RESTART BLE ADVERTISING IF DISCONNECTED
   if (!deviceConnected && oldDeviceConnected) {
     delay(500);
@@ -279,6 +339,7 @@ void loop() {
     oldDeviceConnected = deviceConnected;
     renderSafeScreen();
   }
+#endif
 
   // 2. CHECK SERIAL INPUT (For USB-OTG or PC / Laptop Bridge)
   if (Serial.available() > 0) {
@@ -500,6 +561,7 @@ void triggerAlert(String source) {
   String jsonPayload = "{\"event\":\"SOS_TRIGGERED\",\"alertId\":\"" + alertId + "\",\"source\":\"" + source + "\",\"timestamp\":" + String(millis()) + "}";
   Serial.println(jsonPayload);
 
+#if ENABLE_BLE
   // Send BLE Notification to Mobile App ONLY for local triggers
   if (pAlertCharacteristic != NULL && (source == "BUTTON" || source == "SCREAM")) {
     pAlertCharacteristic->setValue(jsonPayload.c_str());
@@ -507,6 +569,7 @@ void triggerAlert(String source) {
     delay(10);
     pAlertCharacteristic->notify();
   }
+#endif
 
   // ================= BROADCAST OVER ESP-NOW RADIO (Hop 1 from Initiator) =================
   broadcastMeshPacket(alertId, "SOS", source, 3);
@@ -588,10 +651,12 @@ void processIncomingMeshPacket(const uint8_t *incomingData, int len) {
 
     // Notify Paired Phone App via BLE Characteristic & Serial
     String notifyPayload = "{\"event\":\"SILENT_MESH_RELAY\",\"alertId\":\"" + id + "\",\"source\":\"" + src + "\",\"hopsLeft\":" + String(activeHopsLeft) + "}";
+#if ENABLE_BLE
     if (pAlertCharacteristic != NULL && deviceConnected) {
       pAlertCharacteristic->setValue(notifyPayload.c_str());
       pAlertCharacteristic->notify();
     }
+#endif
     Serial.println(notifyPayload);
 
     // Hop it ahead to next device if hops > 1
@@ -621,10 +686,12 @@ void processIncomingMeshPacket(const uint8_t *incomingData, int len) {
     renderPoliceAckScreen(id);
 
     String ackPayload = "{\"type\":\"EMERGENCY_DISPATCH_ACK\",\"alertId\":\"" + id + "\"}";
+#if ENABLE_BLE
     if (pAlertCharacteristic != NULL && deviceConnected) {
       pAlertCharacteristic->setValue(ackPayload.c_str());
       pAlertCharacteristic->notify();
     }
+#endif
     Serial.println(ackPayload);
 
     // Hop backwards/outward so all nodes learn that Police have been dispatched
@@ -658,10 +725,12 @@ void processIncomingMeshPacket(const uint8_t *incomingData, int len) {
 
     // 3. Notify Paired Phone App via BLE Characteristic & Serial
     String notifyPayload = "{\"event\":\"SOS_TRIGGERED\",\"alertId\":\"" + id + "\",\"source\":\"MESH_RELAY\",\"hopsLeft\":" + String(activeHopsLeft) + "}";
+#if ENABLE_BLE
     if (pAlertCharacteristic != NULL && deviceConnected) {
       pAlertCharacteristic->setValue(notifyPayload.c_str());
       pAlertCharacteristic->notify();
     }
+#endif
     Serial.println(notifyPayload);
 
     // 4. HOP IT AHEAD to next device if remaining hops > 1
@@ -714,11 +783,13 @@ void resetAlert() {
   String resetPayload = "{\"event\":\"ALERT_RESET\",\"timestamp\":" + String(millis()) + "}";
   Serial.println(resetPayload);
 
+#if ENABLE_BLE
   // Send BLE Notification to Mobile App
   if (pAlertCharacteristic != NULL) {
     pAlertCharacteristic->setValue(resetPayload.c_str());
     pAlertCharacteristic->notify();
   }
+#endif
 
   // Also broadcast RESET packet via ESP-NOW so nearby moderator nodes that were alarmed can reset too!
   uint32_t chipId = (uint32_t)ESP.getEfuseMac();
@@ -764,7 +835,11 @@ void renderSafeScreen() {
 
   // Connection & Mesh Status
   display.setCursor(6, 36);
+#if ENABLE_BLE
   display.print(deviceConnected ? "BLE: LINKED" : "BLE: READY");
+#else
+  display.print("MESH: CH1 ACTIVE");
+#endif
   display.print(" | CH: 1");
 
   // LIVE MICROPHONE HARDWARE MONITOR

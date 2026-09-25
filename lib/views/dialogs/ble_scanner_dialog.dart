@@ -24,17 +24,22 @@ class BleScannerDialog extends StatefulWidget {
 
 class _BleScannerDialogState extends State<BleScannerDialog> {
   String? _connectingDeviceId;
+  StreamSubscription? _scanSub;
 
   @override
   void initState() {
     super.initState();
     // Start scanning immediately when sheet opens
     widget.iotService.addListener(_onServiceUpdate);
+    _scanSub = FlutterBluePlus.scanResults.listen((_) {
+      if (mounted) setState(() {});
+    });
     widget.iotService.scanForBleDevices(autoConnect: false);
   }
 
   @override
   void dispose() {
+    _scanSub?.cancel();
     widget.iotService.removeListener(_onServiceUpdate);
     super.dispose();
   }
@@ -79,7 +84,9 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final devices = widget.iotService.discoveredBleDevices;
+    final devices = widget.iotService.discoveredBleDevices.isNotEmpty
+        ? widget.iotService.discoveredBleDevices
+        : FlutterBluePlus.lastScanResults;
     final isScanning = widget.iotService.isScanning;
 
     // Sort devices so Raksha / ESP32 candidates appear at the top

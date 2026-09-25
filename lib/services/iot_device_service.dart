@@ -22,7 +22,17 @@ enum IotTriggerSource {
 class IotDeviceService extends ChangeNotifier {
   static final IotDeviceService _instance = IotDeviceService._internal();
   factory IotDeviceService() => _instance;
-  IotDeviceService._internal();
+  IotDeviceService._internal() {
+    FlutterBluePlus.isScanning.listen((scanning) {
+      _isScanning = scanning;
+      if (!scanning && _status == IotConnectionStatus.scanning) {
+        _status = _connectedDevice != null
+            ? IotConnectionStatus.connected
+            : IotConnectionStatus.disconnected;
+      }
+      notifyListeners();
+    });
+  }
 
   IotConnectionStatus _status = IotConnectionStatus.disconnected;
   bool _isAlertActive = false;
@@ -91,9 +101,6 @@ class IotDeviceService extends ChangeNotifier {
     // Start background UDP and TCP socket listener for local Wi-Fi and USB-ADB cable bridge
     _initUdpListener();
     _initTcpServer();
-
-    // Automatically initiate BLE scan and connect to Raksha-IoT-SOS
-    scanAndConnect();
   }
 
   ServerSocket? _tcpServer;
@@ -189,7 +196,22 @@ class IotDeviceService extends ChangeNotifier {
 
   /// Scan for all nearby Bluetooth devices without restrictive hardware filters
   Future<void> scanForBleDevices({bool autoConnect = true}) async {
-    if (_isScanning) return;
+    // 1. Verify Bluetooth Adapter State without blocking
+    final state = FlutterBluePlus.adapterStateNow;
+    if (state != BluetoothAdapterState.on) {
+      _log("⚠️ Bluetooth is $state. Please ensure Bluetooth is ON in Android Quick Settings.");
+      _status = IotConnectionStatus.disconnected;
+      _isScanning = false;
+      notifyListeners();
+      return;
+    }
+
+    // 2. If a scan is already in progress, stop it first so we can start fresh
+    if (FlutterBluePlus.isScanningNow) {
+      try {
+        await FlutterBluePlus.stopScan();
+      } catch (_) {}
+    }
 
     _isScanning = true;
     _status = IotConnectionStatus.scanning;
@@ -198,16 +220,7 @@ class IotDeviceService extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // 1. Verify Bluetooth Adapter State without blocking
-      try {
-        final state = FlutterBluePlus.adapterStateNow;
-        if (state != BluetoothAdapterState.on) {
-          _log("⚠️ Bluetooth is $state. Attempting to enable...");
-          await FlutterBluePlus.turnOn().timeout(const Duration(seconds: 2));
-        }
-      } catch (_) {}
-
-      // 2. Check already connected / bonded system devices first
+      // 3. Check already connected / bonded system devices first
       try {
         final bonded = await FlutterBluePlus.bondedDevices.timeout(const Duration(seconds: 2));
         for (final d in bonded) {
@@ -215,7 +228,6 @@ class IotDeviceService extends ChangeNotifier {
           if (name.contains("raksha") || name.contains("esp32") || name.contains("sos")) {
             _log("🎯 Found already-bonded ESP32 '$name' (${d.remoteId}). Connecting...");
             await connectToBleDevice(d);
-            _isScanning = false;
             return;
           }
         }
@@ -224,7 +236,7 @@ class IotDeviceService extends ChangeNotifier {
       await _scanSub?.cancel();
       bool autoMatched = false;
 
-      // 3. Listen for discovered scan results in real-time
+      // 4. Listen for discovered scan results in real-time
       _scanSub = FlutterBluePlus.scanResults.listen((results) async {
         _discoveredBleDevices.clear();
         _discoveredBleDevices.addAll(results);
@@ -248,36 +260,19 @@ class IotDeviceService extends ChangeNotifier {
             autoMatched = true;
             _log("🎯 Auto-matched ESP32 Node: '$name'/'$advName' (${r.device.remoteId}). Connecting...");
             try { await FlutterBluePlus.stopScan(); } catch (_) {}
-            _isScanning = false;
             await connectToBleDevice(r.device);
             break;
           }
         }
       });
 
-      // 4. Start scan with legacy mode enabled for ESP32 compatibility on Android 12+
+      // 5. Start BLE scan without fine location lock (standard Android BLE scan)
       _log("📡 Triggering BLE radio scan on Android...");
       await FlutterBluePlus.startScan(
         timeout: const Duration(seconds: 15),
-        androidUsesFineLocation: true,
-        androidLegacy: true,
+        androidUsesFineLocation: false,
         continuousUpdates: true,
       );
-
-      await Future.delayed(const Duration(seconds: 15));
-      _isScanning = false;
-
-      if (!autoMatched && _connectedDevice == null) {
-        if (_discoveredBleDevices.isEmpty) {
-          _log("⚠️ No BLE devices discovered in 15s. Ensure ESP32 is powered ON and Bluetooth/Location are active.");
-        } else {
-          _log("ℹ️ Found ${_discoveredBleDevices.length} BLE devices. Tap 'Scan & Link BLE' to select manually.");
-        }
-        if (_status == IotConnectionStatus.scanning) {
-          _status = IotConnectionStatus.disconnected;
-        }
-        notifyListeners();
-      }
     } catch (e) {
       _isScanning = false;
       if (_status == IotConnectionStatus.scanning) {

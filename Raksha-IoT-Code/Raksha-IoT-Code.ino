@@ -257,6 +257,7 @@ void setup() {
   BLEAdvertisementData oAdvertisementData = BLEAdvertisementData();
   oAdvertisementData.setFlags(0x06);
   oAdvertisementData.setCompleteServices(BLEUUID(SERVICE_UUID));
+    oAdvertisementData.setShortName("Raksha");
   pAdvertising->setAdvertisementData(oAdvertisementData);
 
   // Scan Response Data (Transmits device name)

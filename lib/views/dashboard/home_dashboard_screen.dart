@@ -25,6 +25,9 @@ import '../widgets/iot_hardware_card.dart';
 import '../widgets/mesh_devices_section.dart';
 import '../widgets/mesh_messenger_box.dart';
 import '../widgets/saved_alerts_list.dart';
+import '../../core/utils/geodesic_engine.dart';
+import '../widgets/tactical_radar_compass_card.dart';
+
 
 class HomeDashboardScreen extends StatefulWidget {
   final String title;
@@ -50,6 +53,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
   List<Map<String, String>> _chatMessages = [];
   bool _isAlertModalOpen = false;
   DateTime? _lastAlertBroadcastTime;
+  EmergencyAlert? _activeTargetAlert;
 
   // GNSS Location State
   GnssLocationData? _currentGnss;
@@ -97,6 +101,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     setState(() {
       _savedAlerts = HiveStorageService.getSavedAlerts();
       _chatMessages = HiveStorageService.getChatMessages();
+      if (_savedAlerts.isNotEmpty && _activeTargetAlert == null) {
+        _activeTargetAlert = _savedAlerts.first;
+      }
     });
   }
 
@@ -272,14 +279,61 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
         return;
       }
 
+      // --- MATHEMATICAL GEODESIC LOCATION & 3-TIER RADIUS ENGINE ---
+      double victimLat = (alert.location['lat'] as num?)?.toDouble() ?? 0.0;
+      double victimLng = (alert.location['lng'] as num?)?.toDouble() ?? 0.0;
+      bool isCooperativeAnchor = false;
+
+      // Handle victim GNSS failure (e.g. basement, tunnel, elevator)
+      if (victimLat == 0.0 || victimLng == 0.0) {
+        final refFix = _currentGnss ?? LocationHelper.lastKnownGnss;
+        if (refFix != null) {
+          final anchored = GeodesicEngine.anchorIndoorTelemetry(
+            responderFix: refFix,
+            victimPacket: alert.toJson(),
+          );
+          victimLat = anchored.latitude;
+          victimLng = anchored.longitude;
+          alert.location['lat'] = victimLat;
+          alert.location['lng'] = victimLng;
+          alert.gnssAccuracy = anchored.accuracy;
+          isCooperativeAnchor = true;
+          _hybridService.logEvent(
+            "🛰️ [COOPERATIVE ANCHOR] Victim GNSS unavailable. Anchored to local sentinel at ±${anchored.accuracy.toInt()}m.",
+          );
+        }
+      }
+
+      // Compute WGS-84 Great-Circle Haversine Distance & Forward Azimuth Bearing
+      GeodesicResult? triage;
+      if (_currentGnss != null && victimLat != 0.0 && victimLng != 0.0) {
+        triage = LocationHelper.computeTriage(
+          responderLat: _currentGnss!.latitude,
+          responderLng: _currentGnss!.longitude,
+          victimLat: victimLat,
+          victimLng: victimLng,
+        );
+      }
+
+      // GEOFENCE ZONE CLASSIFICATION:
+      final zone = triage?.zone ?? GeofenceZone.localResponder;
+
+      // ZONE 3: OUT OF GEOFENCE BOUNDS (> 1500m Hard Boundary)
+      if (zone == GeofenceZone.outOfBounds) {
+        _hybridService.logEvent(
+          "⛔ [GEOFENCE DROP] Alert ${alert.alertId} (${triage?.formattedDistance}) exceeds 1500m ceiling. Suppressing broadcast loop.",
+        );
+        return; // Drop packet immediately to prevent unbounded mesh storming
+      }
+
+      // Save alert to local database
       await HiveStorageService.saveAlert(alert);
       _loadLocalData();
 
-      // HYBRID PRINCIPLE: If this phone has signal, immediately act as Police 112 Gateway!
+      // HYBRID PRINCIPLE: If this node has internet, act as Police 112 Gateway
       final gatewayUploaded = await _hybridService.handleInboundMeshAlertAsGateway(alert);
       _loadLocalData();
 
-      // Dev 2: If we successfully uploaded the remote victim's alert, broadcast ACK back down mesh!
       if (gatewayUploaded) {
         _meshService.broadcastEmergencyAck(
           alert.alertId,
@@ -287,42 +341,67 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
         );
       }
 
-      // If alert is NOT in silent hop mode, sound audio siren
-      if (!alert.isSilentHop) {
+      // ZONE 2: SILENT SIPHON (500m - 1500m)
+      if (zone == GeofenceZone.silentSiphon) {
+        _hybridService.logEvent(
+          "🔇 [SILENT SIPHON] Node at ${triage?.formattedDistance} siphoning distress to Police 112 Gateway without siren.",
+        );
         NotificationService.showEmergencyNotification(
-          "🆘 WOMEN SAFETY ALERT: ${alert.alertType}",
-          "${alert.description} | Live GNSS: ${alert.location['lat']?.toStringAsFixed(4)}, ${alert.location['lng']?.toStringAsFixed(4)}",
+          "🔇 Silent Siphon Active (${triage?.formattedDistance})",
+          "Discreetly relaying ${alert.alertType} to Police 112 Gateway.",
         );
-        NotificationService.playSirenSound();
-        _iotService.triggerHardwareSiren(
-          source: "REMOTE_MESH",
-          alertId: alert.alertId,
-          ttlHops: alert.ttlHops,
-        );
+        if (mounted) {
+          setState(() {
+            _activeTargetAlert = alert;
+          });
+        }
       }
 
-      if (mounted && !_isAlertModalOpen) {
-        _isAlertModalOpen = true;
-        ResponderAlertDialog.show(
-          context,
-          alert: alert,
-          onDismiss: () {
-            _isAlertModalOpen = false;
-            NotificationService.stopSirenSound();
-            _iotService.silenceHardware();
-          },
-          onRespond: (responseText) {
-            _isAlertModalOpen = false;
-            NotificationService.stopSirenSound();
-            _iotService.silenceHardware();
-            _hybridService.acknowledgeAlert(alert.alertId, responderName: "Me (Guardian)");
-            _sendCustomChatMessage(responseText);
-          },
-        );
+      // ZONE 1: LOCAL RESPONDER RING (<= 500m)
+      if (zone == GeofenceZone.localResponder) {
+        if (mounted) {
+          setState(() {
+            _activeTargetAlert = alert;
+          });
+        }
+
+        if (!alert.isSilentHop) {
+          NotificationService.showEmergencyNotification(
+            "🆘 LOCAL DISTRESS (${triage?.formattedDistance ?? 'Nearby'}): ${alert.alertType}",
+            "${alert.description} | Bearing: ${triage?.formattedBearing ?? 'Live Vector'}",
+          );
+          NotificationService.playSirenSound();
+          _iotService.triggerHardwareSiren(
+            source: "REMOTE_MESH",
+            alertId: alert.alertId,
+            ttlHops: alert.ttlHops,
+          );
+        }
+
+        if (mounted && !_isAlertModalOpen) {
+          _isAlertModalOpen = true;
+          ResponderAlertDialog.show(
+            context,
+            alert: alert,
+            triageResult: triage,
+            onDismiss: () {
+              _isAlertModalOpen = false;
+              NotificationService.stopSirenSound();
+              _iotService.silenceHardware();
+            },
+            onRespond: (responseText) {
+              _isAlertModalOpen = false;
+              NotificationService.stopSirenSound();
+              _iotService.silenceHardware();
+              _hybridService.acknowledgeAlert(alert.alertId, responderName: "Me (Guardian)");
+              _sendCustomChatMessage(responseText);
+            },
+          );
+        }
       }
 
-      // Multi-Hop Relay to other peers if TTL > 0
-      if (alert.ttlHops > 0) {
+      // Multi-Hop Relay to other peers if TTL > 0 and within Geofence ceiling
+      if (alert.ttlHops > 0 && zone != GeofenceZone.outOfBounds) {
         alert.ttlHops -= 1;
         alert.relayPath.add("Node_Relay_${Platform.isAndroid ? 'Android' : 'Mobile'}");
         final String relayedJson = jsonEncode(alert.toJson());
@@ -647,6 +726,33 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                           locationData: _currentGnss,
                           onRefresh: _fetchLiveGnss,
                         ),
+                        const SizedBox(height: 16),
+
+                        // 7. Tactical Geodesic Radar & Vector HUD
+                        TacticalRadarCompassCard(
+                          targetLat: (_activeTargetAlert?.location['lat'] as num?)?.toDouble() ?? 28.7585,
+                          targetLng: (_activeTargetAlert?.location['lng'] as num?)?.toDouble() ?? 77.1093,
+                          currentLat: _currentGnss?.latitude,
+                          currentLng: _currentGnss?.longitude,
+                          locationName: _activeTargetAlert != null
+                              ? (_activeTargetAlert!.description.isNotEmpty
+                                  ? _activeTargetAlert!.description
+                                  : "Emergency Distress Beacon")
+                              : "Delhi Police 112 Sentinel Anchor",
+                          alertType: _activeTargetAlert?.alertType ?? "ACTIVE SENTINEL",
+                          victimId: _activeTargetAlert?.alertId ?? "POLICE_112_DELHI",
+                          isCooperativeAnchor: (_activeTargetAlert?.gnssAccuracy ?? 0.0) > 50.0,
+                          onRespond: _activeTargetAlert != null
+                              ? () {
+                                  _hybridService.acknowledgeAlert(_activeTargetAlert!.alertId, responderName: "Me (Guardian)");
+                                  _sendCustomChatMessage("I am responding to your distress beacon! Heading to your coordinates now.");
+                                }
+                              : null,
+                        ),
+                        const SizedBox(height: 16),
+
+                        // 8. 3-Tier Adaptive Geofence & Silent Siphon Architecture Legend
+                        _buildGeofenceTriageArchitectureCard(),
                         const SizedBox(height: 16),
 
                         // 7. Raksha Smart Wearable Pendant Card (Cleaned up, no dev benches)
@@ -1475,6 +1581,185 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  // -------------------------------------------------------------
+  // 3-Tier Adaptive Geofence & Silent Siphon Architecture
+  // -------------------------------------------------------------
+  Widget _buildGeofenceTriageArchitectureCard() {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppTheme.slate200),
+        boxShadow: const [
+          BoxShadow(
+            color: Color.fromRGBO(15, 23, 42, 0.04),
+            blurRadius: 18,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: const [
+                  Text("🌐", style: TextStyle(fontSize: 16)),
+                  SizedBox(width: 8),
+                  Text(
+                    "3-Tier Adaptive Radius Architecture",
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.slate800,
+                    ),
+                  ),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppTheme.meshGreen100,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: const Text(
+                  "ALGORITHMIC TRIAGE",
+                  style: TextStyle(
+                    fontSize: 8.5,
+                    fontFamily: 'monospace',
+                    fontWeight: FontWeight.bold,
+                    color: AppTheme.meshGreen800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          // Zone 1
+          _buildZoneArchitectureRow(
+            zoneNumber: "1",
+            title: "Local Responder Ring (≤ 500m)",
+            badge: "CITIZEN INTERVENTION",
+            badgeColor: AppTheme.crimson100,
+            badgeTextColor: AppTheme.crimson700,
+            description: "Audible 110dB alarm, interactive [RESPOND] dispatch HUD, and continuous compass vector tracking.",
+            icon: Icons.notifications_active_rounded,
+            iconColor: AppTheme.crimson600,
+          ),
+          const SizedBox(height: 10),
+
+          // Zone 2
+          _buildZoneArchitectureRow(
+            zoneNumber: "2",
+            title: "Silent Siphon Zone (500m - 1500m)",
+            badge: "STEALTH RELAY",
+            badgeColor: AppTheme.tacticalIndigoTint,
+            badgeTextColor: AppTheme.tacticalIndigo,
+            description: "Zero audible sirens to protect bystanders. Siphons packet to Police 112 Cloud and transmits reverse ACK.",
+            icon: Icons.wifi_protected_setup_rounded,
+            iconColor: AppTheme.tacticalIndigo,
+          ),
+          const SizedBox(height: 10),
+
+          // Zone 3
+          _buildZoneArchitectureRow(
+            zoneNumber: "3",
+            title: "Hard Geofence Boundary (> 1500m)",
+            badge: "STORM CEILING",
+            badgeColor: AppTheme.slate100,
+            badgeTextColor: AppTheme.slate600,
+            description: "Drops packets beyond 1.5 km to prevent runaway broadcast storms and conserve battery mesh airtime.",
+            icon: Icons.security_rounded,
+            iconColor: AppTheme.slate500,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildZoneArchitectureRow({
+    required String zoneNumber,
+    required String title,
+    required String badge,
+    required Color badgeColor,
+    required Color badgeTextColor,
+    required String description,
+    required IconData icon,
+    required Color iconColor,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: AppTheme.slate50,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppTheme.slate200),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: iconColor.withOpacity(0.12),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(icon, color: iconColor, size: 18),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.slate900,
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                      decoration: BoxDecoration(
+                        color: badgeColor,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        badge,
+                        style: TextStyle(
+                          fontSize: 7.5,
+                          fontWeight: FontWeight.bold,
+                          color: badgeTextColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  description,
+                  style: const TextStyle(
+                    fontSize: 9.5,
+                    color: AppTheme.slate600,
+                    height: 1.3,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

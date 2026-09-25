@@ -19,13 +19,24 @@ class AppConstants {
   static const double defaultLat = 28.7585;
   static const double defaultLng = 77.1093;
 
+  // Geofence & Triage Distance Thresholds (Meters)
+  static const double localResponderThresholdMeters = 500.0; // Zone 1: Inner 500m active responder ring
+  static const double maxSiphonGeofenceCeilingMeters = 1500.0; // Zone 2: 1.5 km maximum boundary for silent siphon
+  static const double earthRadiusMeters = 6371000.0; // WGS-84 Mean Earth Radius
+
   // Women Safety Emergency Alert Types
   static const String typeHarassment = 'PHYSICAL_ASSAULT_THREAT';
   static const String typeStalking = 'STALKING_SUSPICIOUS_FOLLOWER';
+  static const String typeCabDeviation = 'CAB_ROUTE_DEVIATION';
+  static const String typeEveTeasing = 'VERBAL_HARASSMENT_TRANSIT';
   static const String typeScream = 'SCREAM_ACOUSTIC_TRIGGER';
   static const String typeMedical = 'MEDICAL_DISTRESS';
   static const String typeSecurity = 'EMERGENCY_SECURITY_ALERT'; // Backward compat alias
   static const String typeFire = 'FIRE_HAZARD';
+
+  // Alert Modes
+  static const String modeAudible = 'AUDIBLE_DETERRENT';
+  static const String modeStealth = 'STEALTH_COVERT';
 
   // Emergency Severity Levels
   static const String severityCritical = 'RED_CRITICAL';

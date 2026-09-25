@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/geodesic_engine.dart';
 import '../../data/models/emergency_alert.dart';
 
 class ResponderAlertDialog extends StatefulWidget {
   final EmergencyAlert alert;
+  final GeodesicResult? triageResult;
   final VoidCallback onDismiss;
   final Function(String responseText) onRespond;
 
   const ResponderAlertDialog({
     super.key,
     required this.alert,
+    this.triageResult,
     required this.onDismiss,
     required this.onRespond,
   });
@@ -17,6 +20,7 @@ class ResponderAlertDialog extends StatefulWidget {
   static void show(
     BuildContext context, {
     required EmergencyAlert alert,
+    GeodesicResult? triageResult,
     required VoidCallback onDismiss,
     required Function(String responseText) onRespond,
   }) {
@@ -25,6 +29,7 @@ class ResponderAlertDialog extends StatefulWidget {
       barrierDismissible: false,
       builder: (dialogContext) => ResponderAlertDialog(
         alert: alert,
+        triageResult: triageResult,
         onDismiss: onDismiss,
         onRespond: onRespond,
       ),
@@ -371,9 +376,11 @@ class _ResponderAlertDialogState extends State<ResponderAlertDialog>
                                       color: AppTheme.slate500),
                                 ),
                                 const SizedBox(height: 2),
-                                const Text(
-                                  "~350m Relay",
-                                  style: TextStyle(
+                                Text(
+                                  widget.triageResult != null
+                                      ? "${widget.triageResult!.formattedDistance} (${widget.triageResult!.cardinalDirection})"
+                                      : "~350m Relay",
+                                  style: const TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold,
                                     color: AppTheme.crimson700,

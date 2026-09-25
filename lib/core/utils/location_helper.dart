@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import '../constants/app_constants.dart';
+import 'geodesic_engine.dart';
 
 class GnssLocationData {
   final double latitude;
@@ -142,6 +143,51 @@ class LocationHelper {
   static Future<Map<String, double>> getCurrentCoordinates() async {
     final gnss = await getCurrentGnssData();
     return gnss.toMap();
+  }
+
+  /// High-Precision Haversine Great-Circle Distance
+  static double calculateDistanceMeters({
+    required double startLat,
+    required double startLng,
+    required double endLat,
+    required double endLng,
+  }) {
+    return GeodesicEngine.haversineDistance(
+      lat1: startLat,
+      lon1: startLng,
+      lat2: endLat,
+      lon2: endLng,
+    );
+  }
+
+  /// Initial Forward Azimuth (True Bearing in Degrees 0°-360°)
+  static double calculateBearingDegrees({
+    required double startLat,
+    required double startLng,
+    required double endLat,
+    required double endLng,
+  }) {
+    return GeodesicEngine.forwardAzimuth(
+      lat1: startLat,
+      lon1: startLng,
+      lat2: endLat,
+      lon2: endLng,
+    );
+  }
+
+  /// Full 3-Tier Geofence & Navigation Triage Result
+  static GeodesicResult computeTriage({
+    required double responderLat,
+    required double responderLng,
+    required double victimLat,
+    required double victimLng,
+  }) {
+    return GeodesicEngine.computeNavigationTriage(
+      responderLat: responderLat,
+      responderLng: responderLng,
+      victimLat: victimLat,
+      victimLng: victimLng,
+    );
   }
 
   static GnssLocationData _fallbackOrCached() {

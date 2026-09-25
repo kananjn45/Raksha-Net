@@ -377,12 +377,6 @@ class IotDeviceService extends ChangeNotifier {
                 processIncomingJson(raw);
               }
             });
-            c.lastValueStream.listen((bytes) {
-              if (bytes.isNotEmpty) {
-                final raw = utf8.decode(bytes, allowMalformed: true).trim();
-                processIncomingJson(raw);
-              }
-            });
             alertSubscribed = true;
           }
 
@@ -567,9 +561,9 @@ class IotDeviceService extends ChangeNotifier {
       return;
     }
 
-    // Debounce rapid triggers (must be at least 3 seconds apart)
+    // Debounce rapid triggers (must be at least 800ms apart to filter tactile bounce)
     if (_lastHardwareTriggerTime != null &&
-        now.difference(_lastHardwareTriggerTime!) < const Duration(seconds: 3)) {
+        now.difference(_lastHardwareTriggerTime!) < const Duration(milliseconds: 800)) {
       _log("⏳ Debouncing duplicate rapid trigger.");
       return;
     }
@@ -627,7 +621,7 @@ class IotDeviceService extends ChangeNotifier {
   void silenceHardware() {
     _isAlertActive = false;
     _lastTriggerSource = IotTriggerSource.none;
-    _muteTriggersUntil = DateTime.now().add(const Duration(seconds: 4));
+    _muteTriggersUntil = DateTime.now().add(const Duration(milliseconds: 500));
     _log("🔕 Transmitting command 'RESET' to ESP32: Siren silenced, OLED reset to [SAFE].");
 
     // Send command via BLE
@@ -711,7 +705,7 @@ class IotDeviceService extends ChangeNotifier {
   void handleHardwareReset() {
     _isAlertActive = false;
     _lastTriggerSource = IotTriggerSource.none;
-    _muteTriggersUntil = DateTime.now().add(const Duration(seconds: 4));
+    _muteTriggersUntil = DateTime.now().add(const Duration(milliseconds: 500));
     _log("✅ Hardware returned to SAFE monitoring state.");
     notifyListeners();
     onHardwareReset?.call();

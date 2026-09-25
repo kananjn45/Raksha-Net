@@ -17,10 +17,10 @@ import '../../services/hybrid_network_service.dart';
 import '../../services/iot_device_service.dart';
 import '../../services/mesh_network_service.dart';
 import '../../services/notification_service.dart';
+import '../dialogs/ble_scanner_dialog.dart';
 import '../dialogs/responder_alert_dialog.dart';
 import '../widgets/escalation_status_banner.dart';
 import '../widgets/gnss_coordinate_card.dart';
-import '../widgets/hybrid_status_bar.dart';
 import '../widgets/iot_hardware_card.dart';
 import '../widgets/mesh_devices_section.dart';
 import '../widgets/mesh_messenger_box.dart';
@@ -37,8 +37,7 @@ class HomeDashboardScreen extends StatefulWidget {
   State<HomeDashboardScreen> createState() => _HomeDashboardScreenState();
 }
 
-class _HomeDashboardScreenState extends State<HomeDashboardScreen>
-    with SingleTickerProviderStateMixin {
+class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   bool _permissionsGranted = false;
   String _permissionStatus = "Initializing Women Safety Mesh...";
 
@@ -46,8 +45,6 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
   final IotDeviceService _iotService = IotDeviceService();
   final HybridNetworkService _hybridService = HybridNetworkService();
   final TextEditingController _msgController = TextEditingController();
-
-  late AnimationController _pulseController;
 
   List<EmergencyAlert> _savedAlerts = [];
   List<Map<String, String>> _chatMessages = [];
@@ -71,11 +68,6 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
   @override
   void initState() {
     super.initState();
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2200),
-    )..repeat();
-
     _loadLocalData();
     _initIotService();
     _initHybridService();
@@ -90,7 +82,6 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
 
   @override
   void dispose() {
-    _pulseController.dispose();
     _holdTimer?.cancel();
     _gnssRefreshTimer?.cancel();
     _gnssStreamSub?.cancel();
@@ -574,6 +565,172 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     }
   }
 
+  void _showNetworkModeSheet() {
+    final isOnline = _hybridService.effectiveOnline;
+    final pendingCount = _hybridService.pendingOutboxCount;
+    final meshCount = _meshService.connectedCount;
+
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      backgroundColor: Colors.white,
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppTheme.slate300,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: isOnline ? AppTheme.meshGreen50 : AppTheme.violet50,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isOnline ? AppTheme.meshGreen200 : AppTheme.violet200,
+                        ),
+                      ),
+                      child: Icon(
+                        isOnline ? Icons.cloud_done_rounded : Icons.hub_rounded,
+                        color: isOnline ? AppTheme.meshGreen700 : AppTheme.violet700,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            isOnline
+                                ? "Hybrid Cloud Gateway Active"
+                                : "Zero-Cellular Mesh Active",
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w900,
+                              color: AppTheme.slate900,
+                            ),
+                          ),
+                          Text(
+                            isOnline
+                                ? "Direct Police 112 Cloud ERSS Uplink"
+                                : "100% Offline BLE & Wi-Fi Direct Mesh",
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: AppTheme.slate500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppTheme.slate50,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppTheme.slate200),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            "Nearby Mesh Peers",
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: AppTheme.slate700,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            "$meshCount Connected",
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.bold,
+                              color: AppTheme.violet700,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const Divider(height: 16, color: AppTheme.slate200),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            "Offline Outbox Beacons",
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: AppTheme.slate700,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            pendingCount > 0 ? "$pendingCount Queued" : "Clean (0 Queued)",
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.bold,
+                              color: pendingCount > 0 ? AppTheme.rose600 : AppTheme.meshGreen700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.violet600,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _triggerFirebaseSync();
+                    },
+                    icon: const Icon(Icons.sync_rounded, size: 18),
+                    label: Text(
+                      _hybridService.isSyncing
+                          ? "Syncing with Cloud..."
+                          : "Sync with Police 112 Cloud",
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _showEmergencyNumbersSheet() {
     showModalBottomSheet(
       context: context,
@@ -685,13 +842,10 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
           ? SafeArea(child: _buildPermissionDeniedScreen())
           : Column(
               children: [
-                // Clean TopBar with Pink & Violet brand gradient
+                // Clean Unified TopBar with Interactive Status Pills
                 _buildCleanTopBar(),
 
-                // Tactical Hybrid Engine Banner
-                HybridStatusBar(hybridService: _hybridService),
-
-                // Main Tabbed Body (Clean, Compact, Spacious)
+                // Main Tabbed Body (Spacious & Clean)
                 Expanded(
                   child: IndexedStack(
                     index: _selectedTabIndex,
@@ -710,19 +864,15 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
   }
 
   // -------------------------------------------------------------
-  // TAB 0: SOS Defense & Emergency Action Cockpit
+  // TAB 0: SOS Defense Cockpit (Spacious, Fast, Anti-Slop)
   // -------------------------------------------------------------
   Widget _buildSosTab() {
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 1. Top Protection Status Card
-          _buildProtectionStatusCard(),
-          const SizedBox(height: 14),
-
-          // 2. Escalation Countdown / Silent Hop Banner (if active)
+          // 1. Escalation Status Banner (only shown if an alert is active or counting down)
           EscalationStatusBanner(
             hybridService: _hybridService,
             onCancelAlert: () {
@@ -732,20 +882,20 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
             },
           ),
 
-          // 3. Central Giant SOS Distress Trigger (Hero Centerpiece)
+          const SizedBox(height: 12),
+
+          // 2. Central Tactile SOS Distress Button
           _buildCentralSosSection(),
-          const SizedBox(height: 20),
 
-          // 4. Quick Emergency Context Chips (2x2 Grid)
+          const SizedBox(height: 28),
+
+          // 3. Quick Emergency Context Tags (4-column compact squircle strip)
           _buildEmergencyContextSection(),
-          const SizedBox(height: 16),
 
-          // 5. Immediate Deterrents (3-Column Grid: Siren, Call 112, Share Pin)
+          const SizedBox(height: 24),
+
+          // 4. Immediate Deterrents Dock (3 actions: Siren, Call 112, Share Pin)
           _buildImmediateDeterrentsSection(),
-          const SizedBox(height: 16),
-
-          // 6. Quick Tab Switcher Hint
-          _buildQuickTabSwitcherHint(),
         ],
       ),
     );
@@ -788,10 +938,6 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                   }
                 : null,
           ),
-          const SizedBox(height: 16),
-
-          // 3. 3-Tier Adaptive Geofence & Silent Siphon Architecture Legend
-          _buildGeofenceTriageArchitectureCard(),
         ],
       ),
     );
@@ -943,87 +1089,6 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     );
   }
 
-  // -------------------------------------------------------------
-  // Quick Tab Switcher Hint Pill
-  // -------------------------------------------------------------
-  Widget _buildQuickTabSwitcherHint() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppTheme.slate50,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.slate200),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Row(
-            children: const [
-              Icon(Icons.auto_awesome_rounded, size: 15, color: AppTheme.pink500),
-              SizedBox(width: 8),
-              Text(
-                "Tactical Tools",
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.slate700,
-                ),
-              ),
-            ],
-          ),
-          Row(
-            children: [
-              InkWell(
-                onTap: () => setState(() => _selectedTabIndex = 1),
-                borderRadius: BorderRadius.circular(6),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                  child: Row(
-                    children: const [
-                      Icon(Icons.explore_rounded, size: 14, color: AppTheme.violet600),
-                      SizedBox(width: 3),
-                      Text(
-                        "Radar HUD",
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.violet600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              const Text("•", style: TextStyle(color: AppTheme.slate300)),
-              const SizedBox(width: 6),
-              InkWell(
-                onTap: () => setState(() => _selectedTabIndex = 2),
-                borderRadius: BorderRadius.circular(6),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                  child: Row(
-                    children: const [
-                      Icon(Icons.hub_rounded, size: 14, color: AppTheme.pink600),
-                      SizedBox(width: 3),
-                      Text(
-                        "Mesh & IoT",
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.pink600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
 
   // -------------------------------------------------------------
   // Cloud ERSS Gateway Summary Card (Tab 3)
@@ -1156,142 +1221,175 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
   // -------------------------------------------------------------
   // Clean Top Header Bar with Pink & Violet Gradient Brand
   // -------------------------------------------------------------
+  // -------------------------------------------------------------
+  // Clean Unified Top Header Bar with Interactive Symbol Pills
+  // -------------------------------------------------------------
   Widget _buildCleanTopBar() {
+    final isOnline = _hybridService.effectiveOnline;
+    final isPendantConnected = _iotService.isConnected;
+
     return Container(
-      color: Colors.white,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(
+          bottom: BorderSide(color: AppTheme.slate200, width: 0.8),
+        ),
+      ),
       padding: EdgeInsets.only(
-        top: MediaQuery.of(context).padding.top + 8,
-        bottom: 10,
+        top: MediaQuery.of(context).padding.top + 6,
+        bottom: 8,
         left: 16,
         right: 16,
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
+          // Left: Raksha Brand Logo & Tag
           Row(
             children: [
               Container(
-                width: 38,
-                height: 38,
+                width: 34,
+                height: 34,
                 decoration: BoxDecoration(
                   gradient: AppTheme.violetPinkGradient,
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppTheme.violet600.withOpacity(0.28),
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: const Icon(
                   Icons.shield_rounded,
                   color: Colors.white,
-                  size: 22,
+                  size: 20,
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: const [
-                      Text(
-                        "Raksha",
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w900,
-                          color: AppTheme.slate900,
-                          letterSpacing: -0.3,
-                        ),
-                      ),
-                      SizedBox(width: 6),
-                      Text("•", style: TextStyle(color: AppTheme.slate300)),
-                      SizedBox(width: 6),
-                      Text(
-                        "Women Safety",
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.pink600,
-                        ),
-                      ),
-                    ],
+                mainAxisSize: MainAxisSize.min,
+                children: const [
+                  Text(
+                    "RAKSHA",
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900,
+                      color: AppTheme.slate900,
+                      letterSpacing: 0.8,
+                    ),
                   ),
-                  const SizedBox(height: 2),
-                  Row(
-                    children: [
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: AppTheme.meshGreen600,
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppTheme.meshGreen600.withOpacity(0.5),
-                              blurRadius: 4,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      const Text(
-                        "Zero Cellular Mesh Active",
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.meshGreen700,
-                        ),
-                      ),
-                    ],
+                  Text(
+                    "WOMEN SAFETY MESH",
+                    style: TextStyle(
+                      fontSize: 8.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.pink600,
+                      letterSpacing: 0.6,
+                    ),
                   ),
                 ],
               ),
             ],
           ),
 
+          // Right: 3 Space-Saving Interactive Symbol Pills
           Row(
             children: [
-              // Cloud Sync Button
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                icon: Icon(
-                  _hybridService.isSyncing
-                      ? Icons.sync_rounded
-                      : Icons.cloud_done_rounded,
-                  color: _hybridService.isSyncing
-                      ? AppTheme.pink600
-                      : AppTheme.violet600,
-                  size: 22,
+              // Pill 1: Network / Mesh Status Pill
+              InkWell(
+                onTap: _showNetworkModeSheet,
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 32),
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: isOnline ? AppTheme.meshGreen50 : AppTheme.violet50,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: isOnline ? AppTheme.meshGreen200 : AppTheme.violet200,
+                      width: 0.8,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isOnline ? Icons.cloud_done_rounded : Icons.hub_rounded,
+                        size: 13,
+                        color: isOnline ? AppTheme.meshGreen700 : AppTheme.violet700,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        isOnline ? "Online" : "${_meshService.connectedCount} Mesh",
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.bold,
+                          color: isOnline ? AppTheme.meshGreen800 : AppTheme.violet800,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                tooltip: "Sync with Emergency Cloud",
-                onPressed: _triggerFirebaseSync,
               ),
 
-              const SizedBox(width: 4),
+              const SizedBox(width: 6),
 
-              // Quick Helpline Dialer
+              // Pill 2: Hardware Pendant Pill
+              InkWell(
+                onTap: () => BleScannerDialog.show(context),
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 32),
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: isPendantConnected ? const Color(0xFFFDF4FF) : AppTheme.slate100,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: isPendantConnected ? const Color(0xFFF0ABFC) : AppTheme.slate200,
+                      width: 0.8,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isPendantConnected ? Icons.watch_rounded : Icons.watch_outlined,
+                        size: 13,
+                        color: isPendantConnected ? AppTheme.pink600 : AppTheme.slate600,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        isPendantConnected ? "${_iotService.batteryPercent}%" : "Pendant",
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.bold,
+                          color: isPendantConnected ? AppTheme.pink700 : AppTheme.slate600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              const SizedBox(width: 6),
+
+              // Pill 3: Direct 112 Helpline Pill
               InkWell(
                 onTap: _showEmergencyNumbersSheet,
                 borderRadius: BorderRadius.circular(20),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  constraints: const BoxConstraints(minHeight: 32),
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                   decoration: BoxDecoration(
-                    color: AppTheme.pink50,
+                    color: AppTheme.rose50,
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppTheme.pink200),
+                    border: Border.all(color: AppTheme.rose200, width: 0.8),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: const [
-                      Icon(Icons.phone_in_talk_rounded,
-                          size: 13, color: AppTheme.rose600),
+                      Icon(Icons.phone_in_talk_rounded, size: 13, color: AppTheme.rose600),
                       SizedBox(width: 4),
                       Text(
-                        "112 ERSS",
+                        "112",
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 10.5,
                           fontWeight: FontWeight.w900,
                           color: AppTheme.rose600,
                         ),
@@ -1308,228 +1406,64 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
   }
 
   // -------------------------------------------------------------
-  // 1. Top Protection Status Card (from Stitch)
-  // -------------------------------------------------------------
-  Widget _buildProtectionStatusCard() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.slate200),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.violet600.withOpacity(0.04),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppTheme.meshGreen50,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppTheme.meshGreen100),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: AppTheme.meshGreen600,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    const Text(
-                      "Mesh Armed & Ready",
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.meshGreen700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppTheme.violet50,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppTheme.violet200),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: const [
-                    Icon(Icons.cell_wifi_rounded,
-                        size: 13, color: AppTheme.violet700),
-                    SizedBox(width: 4),
-                    Text(
-                      "Zero Net Required",
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.violet700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              const Icon(Icons.hub_rounded,
-                  size: 18, color: AppTheme.violet600),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  "${_meshService.connectedCount} Nearby Device(s) Connected via Bluetooth & Wi-Fi Direct",
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.slate800,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          // Wearable Band Status Strip
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFAF5FF),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0xFFE9D5FF)),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.watch_rounded,
-                        size: 16, color: AppTheme.violet600),
-                    const SizedBox(width: 6),
-                    Text(
-                      _iotService.isConnected
-                          ? "Raksha Smart Pendant Paired"
-                          : "Smart Pendant Ready (Standby)",
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.slate800,
-                      ),
-                    ),
-                  ],
-                ),
-                Row(
-                  children: [
-                    const Icon(Icons.battery_charging_full_rounded,
-                        size: 14, color: AppTheme.meshGreen600),
-                    const SizedBox(width: 3),
-                    Text(
-                      _iotService.isConnected
-                          ? "${_iotService.batteryPercent}%"
-                          : "Standby",
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.meshGreen700,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // -------------------------------------------------------------
-  // 3. Central Giant SOS Distress Trigger (Stitch Centerpiece)
+  // Central Tactile SOS Distress Button (Spacious, Anti-Slop)
   // -------------------------------------------------------------
   Widget _buildCentralSosSection() {
     return Column(
       children: [
         Center(
-          child: AnimatedBuilder(
-            animation: _pulseController,
-            builder: (context, child) {
-              final val = _pulseController.value;
-              return Stack(
-                alignment: Alignment.center,
-                clipBehavior: Clip.none,
-                children: [
-                  // Outer concentric ring 2: Electric Violet wave
-                  Transform.scale(
-                    scale: 1.0 + (val * 0.38),
-                    child: Container(
-                      width: 144,
-                      height: 144,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: AppTheme.violet500
-                            .withOpacity((1.0 - val) * 0.18),
+          child: GestureDetector(
+            onTapDown: (_) => _startSosHold(),
+            onTapUp: (_) => _resetSosHold(),
+            onTapCancel: () => _resetSosHold(),
+            onTap: () {
+              _triggerSOSBroadcast(
+                type: AppConstants.typeHarassment,
+                severity: AppConstants.severityCritical,
+                note: "Emergency SOS Activated!",
+              );
+            },
+            child: AnimatedScale(
+              scale: _isHolding ? 0.94 : 1.0,
+              duration: const Duration(milliseconds: 140),
+              curve: Curves.easeInOutCubic,
+              child: SizedBox(
+                width: 140,
+                height: 140,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    // Dynamic Hold Progress Indicator on Rim
+                    if (_isHolding)
+                      SizedBox(
+                        width: 138,
+                        height: 138,
+                        child: CircularProgressIndicator(
+                          value: _holdProgress,
+                          strokeWidth: 4,
+                          strokeCap: StrokeCap.round,
+                          backgroundColor: AppTheme.pink100,
+                          valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.pink600),
+                        ),
                       ),
-                    ),
-                  ),
 
-                  // Outer concentric ring 1: Neon Pink wave
-                  Transform.scale(
-                    scale: 0.98 + (((val + 0.35) % 1.0) * 0.28),
-                    child: Container(
-                      width: 132,
-                      height: 132,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: AppTheme.pink500.withOpacity(
-                            (1.0 - ((val + 0.35) % 1.0)) * 0.24),
-                      ),
-                    ),
-                  ),
-
-                  // Main Big SOS Circular Button with Signature Pink & Violet Gradient
-                  GestureDetector(
-                    onTapDown: (_) => _startSosHold(),
-                    onTapUp: (_) => _resetSosHold(),
-                    onTapCancel: () => _resetSosHold(),
-                    onTap: () {
-                      _triggerSOSBroadcast(
-                        type: AppConstants.typeHarassment,
-                        severity: AppConstants.severityCritical,
-                        note: "Emergency SOS Activated!",
-                      );
-                    },
-                    child: Container(
-                      width: 118,
-                      height: 118,
+                    // Commanding Solid SOS Trigger Centerpiece
+                    Container(
+                      width: 124,
+                      height: 124,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         gradient: AppTheme.sosGradient,
                         boxShadow: [
                           BoxShadow(
-                            color: AppTheme.pink500.withOpacity(0.42),
-                            blurRadius: 28,
-                            spreadRadius: 3,
+                            color: AppTheme.pink500.withOpacity(0.32),
+                            blurRadius: 22,
+                            spreadRadius: 1,
                             offset: const Offset(0, 8),
                           ),
                           BoxShadow(
-                            color: AppTheme.violet600.withOpacity(0.28),
-                            blurRadius: 18,
+                            color: AppTheme.violet600.withOpacity(0.20),
+                            blurRadius: 14,
                             offset: const Offset(0, 2),
                           ),
                         ],
@@ -1543,149 +1477,129 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                               fontSize: 34,
                               fontWeight: FontWeight.w900,
                               color: Colors.white,
-                              letterSpacing: -0.5,
+                              letterSpacing: 0.5,
                             ),
                           ),
+                          SizedBox(height: 2),
                           Text(
-                            "Hold 2s",
+                            "HOLD 2s",
                             style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
                               color: Colors.white70,
+                              letterSpacing: 1.2,
                             ),
                           ),
                         ],
                       ),
                     ),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-
-        const SizedBox(height: 14),
-
-        // Hold Progress Feedback Line with Violet to Pink Gradient
-        Container(
-          width: 180,
-          height: 5,
-          decoration: BoxDecoration(
-            color: AppTheme.slate200,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 40),
-              width: 180 * _holdProgress,
-              decoration: BoxDecoration(
-                gradient: AppTheme.violetPinkGradient,
-                borderRadius: BorderRadius.circular(10),
+                  ],
+                ),
               ),
             ),
           ),
         ),
 
-        const SizedBox(height: 8),
+        const SizedBox(height: 14),
 
-        // Context Note
-        const Text(
-          "Auto-relays via 5-hop mesh to Police 112 & Women Helpline the moment any phone catches signal.",
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 11.5,
-            color: AppTheme.slate600,
-            height: 1.35,
-          ),
+        // Clean, Reassuring Micro-Status Line
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 6,
+              height: 6,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: AppTheme.meshGreen600,
+              ),
+            ),
+            const SizedBox(width: 6),
+            const Text(
+              "Mesh relay armed • Automatic 5-hop emergency dispatch",
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.slate600,
+              ),
+            ),
+          ],
         ),
       ],
     );
   }
 
   // -------------------------------------------------------------
-  // 4. Quick Emergency Context Chips (2x2 Grid with Pink/Violet styling)
+  // Quick Emergency Context Tags (4-Column Compact Squircle Strip)
   // -------------------------------------------------------------
   Widget _buildEmergencyContextSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: const [
-            Text(
-              "Emergency Context",
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-                color: AppTheme.slate900,
-              ),
-            ),
-            Text(
-              "Tap to tag & broadcast",
-              style: TextStyle(fontSize: 11, color: AppTheme.slate500),
-            ),
-          ],
+        const Text(
+          "EMERGENCY TAGS",
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: AppTheme.slate500,
+            letterSpacing: 1.1,
+          ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         Row(
           children: [
             Expanded(
-              child: _buildContextCard(
+              child: _buildContextTagItem(
                 icon: Icons.warning_amber_rounded,
-                title: "Stalker / Threat",
-                subtitle: "Urgent escort",
-                iconColor: AppTheme.rose600,
+                label: "Threat",
+                color: AppTheme.rose600,
                 bgColor: AppTheme.pink50,
+                borderColor: AppTheme.pink200,
                 onTap: () => _triggerSOSBroadcast(
                   type: AppConstants.typeStalking,
                   severity: AppConstants.severityHigh,
-                  note: "Stalker / Suspicious Follower Alert!",
+                  note: "Stalker / Threat Alert!",
                 ),
               ),
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: _buildContextCard(
+              child: _buildContextTagItem(
                 icon: Icons.medical_services_rounded,
-                title: "Medical Aid",
-                subtitle: "First aid need",
-                iconColor: AppTheme.violet600,
+                label: "Medical",
+                color: AppTheme.violet600,
                 bgColor: AppTheme.violet50,
+                borderColor: AppTheme.violet200,
                 onTap: () => _triggerSOSBroadcast(
                   type: AppConstants.typeMedical,
                   severity: AppConstants.severityCritical,
-                  note: "Medical Distress & Emergency Aid Needed!",
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: _buildContextCard(
-                icon: Icons.personal_injury_rounded,
-                title: "Assault / Attack",
-                subtitle: "Immediate action",
-                iconColor: AppTheme.pink600,
-                bgColor: AppTheme.pink50,
-                onTap: () => _triggerSOSBroadcast(
-                  type: AppConstants.typeHarassment,
-                  severity: AppConstants.severityCritical,
-                  note: "Physical Threat & Assault Alert!",
+                  note: "Medical Emergency!",
                 ),
               ),
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: _buildContextCard(
+              child: _buildContextTagItem(
+                icon: Icons.personal_injury_rounded,
+                label: "Assault",
+                color: AppTheme.pink600,
+                bgColor: AppTheme.pink50,
+                borderColor: AppTheme.pink200,
+                onTap: () => _triggerSOSBroadcast(
+                  type: AppConstants.typeHarassment,
+                  severity: AppConstants.severityCritical,
+                  note: "Assault / Physical Threat!",
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _buildContextTagItem(
                 icon: Icons.volume_off_rounded,
-                title: "Silent Mode",
-                subtitle: "Discreet GPS relay",
-                iconColor: AppTheme.violet700,
+                label: "Silent",
+                color: AppTheme.tacticalIndigo,
                 bgColor: AppTheme.violet50,
+                borderColor: AppTheme.violet200,
                 onTap: () => _triggerSOSBroadcast(
                   type: AppConstants.typeSecurity,
                   severity: AppConstants.severityHigh,
@@ -1700,62 +1614,54 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     );
   }
 
-  Widget _buildContextCard({
+  Widget _buildContextTagItem({
     required IconData icon,
-    required String title,
-    required String subtitle,
-    required Color iconColor,
+    required String label,
+    required Color color,
     required Color bgColor,
+    required Color borderColor,
     required VoidCallback onTap,
   }) {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
       child: Container(
-        padding: const EdgeInsets.all(10),
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: AppTheme.slate200),
-          boxShadow: [
+          boxShadow: const [
             BoxShadow(
-              color: AppTheme.violet600.withOpacity(0.03),
+              color: Color.fromRGBO(15, 23, 42, 0.03),
               blurRadius: 8,
-              offset: const Offset(0, 2),
+              offset: Offset(0, 2),
             ),
           ],
         ),
-        child: Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 34,
-              height: 34,
+              width: 32,
+              height: 32,
               decoration: BoxDecoration(
                 color: bgColor,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: borderColor, width: 0.8),
               ),
-              child: Icon(icon, color: iconColor, size: 18),
+              child: Icon(icon, color: color, size: 17),
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.slate800,
-                    ),
-                  ),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(fontSize: 9.5, color: AppTheme.slate500),
-                  ),
-                ],
+            const SizedBox(height: 6),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+                color: AppTheme.slate800,
               ),
             ),
           ],
@@ -1765,7 +1671,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
   }
 
   // -------------------------------------------------------------
-  // 5. Immediate Deterrents Section (3-Column Grid with Pink/Violet styling)
+  // Immediate Deterrents Dock (3-Action Clean Horizontal Dock)
   // -------------------------------------------------------------
   Widget _buildImmediateDeterrentsSection() {
     final isSirenSounding = _iotService.isAlertActive;
@@ -1774,142 +1680,140 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          "Immediate Deterrents",
+          "QUICK ACTIONS",
           style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.bold,
-            color: AppTheme.slate900,
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: AppTheme.slate500,
+            letterSpacing: 1.1,
           ),
         ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            // Tool 1: 105dB Siren
-            Expanded(
-              child: _buildDeterrentTool(
-                icon: isSirenSounding
-                    ? Icons.volume_off_rounded
-                    : Icons.volume_up_rounded,
-                title: isSirenSounding ? "Silence" : "Siren (105dB)",
-                subtitle: isSirenSounding ? "Stop Alarm" : "Loud Deter",
-                iconColor: AppTheme.rose600,
-                bgColor: isSirenSounding
-                    ? AppTheme.pink100
-                    : AppTheme.pink50,
-                onTap: () {
-                  if (isSirenSounding) {
-                    NotificationService.stopSirenSound();
-                    _iotService.silenceHardware();
-                  } else {
-                    NotificationService.playSirenSound();
-                    _iotService.triggerHardwareSiren(
-                      source: "MANUAL_DETERRENT",
-                      alertId: "LOCAL_DETER",
-                      ttlHops: 0,
-                    );
-                  }
-                },
+        const SizedBox(height: 10),
+        Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppTheme.slate200),
+            boxShadow: const [
+              BoxShadow(
+                color: Color.fromRGBO(15, 23, 42, 0.03),
+                blurRadius: 10,
+                offset: Offset(0, 3),
               ),
-            ),
-            const SizedBox(width: 8),
-
-            // Tool 2: Call 112
-            Expanded(
-              child: _buildDeterrentTool(
-                icon: Icons.phone_in_talk_rounded,
-                title: "Call 112",
-                subtitle: "Police ERSS",
-                iconColor: AppTheme.violet600,
-                bgColor: AppTheme.violet50,
-                onTap: _showEmergencyNumbersSheet,
-              ),
-            ),
-            const SizedBox(width: 8),
-
-            // Tool 3: Share Live Pin
-            Expanded(
-              child: _buildDeterrentTool(
-                icon: Icons.share_location_rounded,
-                title: "Share Pin",
-                subtitle: "Broadcast GPS",
-                iconColor: AppTheme.meshGreen700,
-                bgColor: AppTheme.meshGreen50,
-                onTap: () {
-                  final gnss = _currentGnss;
-                  final text = gnss != null
-                      ? "📍 Live GNSS: ${gnss.formattedCoordinates} (${gnss.formattedAccuracy})\nMap: ${gnss.googleMapsUrl}"
-                      : "📍 Emergency GNSS Pin: 28.7585° N, 77.1093° E";
-                  Clipboard.setData(ClipboardData(text: text));
-                  _sendCustomChatMessage("📍 Shared live GNSS pin: $text");
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text("📍 Live GNSS Pin broadcasted over mesh and copied!"),
-                      backgroundColor: AppTheme.violet700,
+            ],
+          ),
+          child: Row(
+            children: [
+              // Action 1: Siren
+              Expanded(
+                child: InkWell(
+                  onTap: () {
+                    if (isSirenSounding) {
+                      NotificationService.stopSirenSound();
+                      _iotService.silenceHardware();
+                    } else {
+                      NotificationService.playSirenSound();
+                      _iotService.triggerHardwareSiren(
+                        source: "MANUAL_DETERRENT",
+                        alertId: "LOCAL_DETER",
+                        ttlHops: 0,
+                      );
+                    }
+                  },
+                  borderRadius: const BorderRadius.horizontal(left: Radius.circular(16)),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          isSirenSounding ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+                          color: isSirenSounding ? AppTheme.rose600 : AppTheme.pink600,
+                          size: 19,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          isSirenSounding ? "Silence" : "Siren",
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.bold,
+                            color: isSirenSounding ? AppTheme.rose600 : AppTheme.slate800,
+                          ),
+                        ),
+                      ],
                     ),
-                  );
-                },
+                  ),
+                ),
               ),
-            ),
-          ],
+              Container(width: 1, height: 28, color: AppTheme.slate200),
+              // Action 2: Call 112
+              Expanded(
+                child: InkWell(
+                  onTap: _showEmergencyNumbersSheet,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: const [
+                        Icon(Icons.phone_in_talk_rounded, color: AppTheme.rose600, size: 18),
+                        SizedBox(width: 6),
+                        Text(
+                          "Call 112",
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.bold,
+                            color: AppTheme.slate800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Container(width: 1, height: 28, color: AppTheme.slate200),
+              // Action 3: Share Pin
+              Expanded(
+                child: InkWell(
+                  onTap: () {
+                    final gnss = _currentGnss;
+                    final text = gnss != null
+                        ? "📍 Live GNSS: ${gnss.formattedCoordinates} (${gnss.formattedAccuracy})\nMap: ${gnss.googleMapsUrl}"
+                        : "📍 Emergency GNSS Pin: 28.7585° N, 77.1093° E";
+                    Clipboard.setData(ClipboardData(text: text));
+                    _sendCustomChatMessage("📍 Shared live GNSS pin: $text");
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text("📍 Live GNSS Pin broadcasted over mesh and copied!"),
+                        backgroundColor: AppTheme.violet700,
+                      ),
+                    );
+                  },
+                  borderRadius: const BorderRadius.horizontal(right: Radius.circular(16)),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: const [
+                        Icon(Icons.share_location_rounded, color: AppTheme.meshGreen700, size: 18),
+                        SizedBox(width: 6),
+                        Text(
+                          "Share Pin",
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.bold,
+                            color: AppTheme.slate800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ],
-    );
-  }
-
-  Widget _buildDeterrentTool({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required Color iconColor,
-    required Color bgColor,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppTheme.slate200),
-          boxShadow: [
-            BoxShadow(
-              color: AppTheme.violet600.withOpacity(0.04),
-              blurRadius: 10,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Column(
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: bgColor,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(icon, color: iconColor, size: 20),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.bold,
-                color: AppTheme.slate800,
-              ),
-            ),
-            Text(
-              subtitle,
-              style: const TextStyle(fontSize: 9.5, color: AppTheme.slate500),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -1947,185 +1851,6 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  // -------------------------------------------------------------
-  // 3-Tier Adaptive Geofence & Silent Siphon Architecture
-  // -------------------------------------------------------------
-  Widget _buildGeofenceTriageArchitectureCard() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.slate200),
-        boxShadow: const [
-          BoxShadow(
-            color: Color.fromRGBO(15, 23, 42, 0.04),
-            blurRadius: 18,
-            offset: Offset(0, 4),
-          ),
-        ],
-      ),
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: const [
-                  Text("🌐", style: TextStyle(fontSize: 16)),
-                  SizedBox(width: 8),
-                  Text(
-                    "3-Tier Adaptive Radius Architecture",
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.slate800,
-                    ),
-                  ),
-                ],
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: AppTheme.meshGreen100,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: const Text(
-                  "ALGORITHMIC TRIAGE",
-                  style: TextStyle(
-                    fontSize: 8.5,
-                    fontFamily: 'monospace',
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.meshGreen800,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-
-          // Zone 1
-          _buildZoneArchitectureRow(
-            zoneNumber: "1",
-            title: "Local Responder Ring (≤ 500m)",
-            badge: "CITIZEN INTERVENTION",
-            badgeColor: AppTheme.crimson100,
-            badgeTextColor: AppTheme.crimson700,
-            description: "Audible 110dB alarm, interactive [RESPOND] dispatch HUD, and continuous compass vector tracking.",
-            icon: Icons.notifications_active_rounded,
-            iconColor: AppTheme.crimson600,
-          ),
-          const SizedBox(height: 10),
-
-          // Zone 2
-          _buildZoneArchitectureRow(
-            zoneNumber: "2",
-            title: "Silent Siphon Zone (500m - 1500m)",
-            badge: "STEALTH RELAY",
-            badgeColor: AppTheme.tacticalIndigoTint,
-            badgeTextColor: AppTheme.tacticalIndigo,
-            description: "Zero audible sirens to protect bystanders. Siphons packet to Police 112 Cloud and transmits reverse ACK.",
-            icon: Icons.wifi_protected_setup_rounded,
-            iconColor: AppTheme.tacticalIndigo,
-          ),
-          const SizedBox(height: 10),
-
-          // Zone 3
-          _buildZoneArchitectureRow(
-            zoneNumber: "3",
-            title: "Hard Geofence Boundary (> 1500m)",
-            badge: "STORM CEILING",
-            badgeColor: AppTheme.slate100,
-            badgeTextColor: AppTheme.slate600,
-            description: "Drops packets beyond 1.5 km to prevent runaway broadcast storms and conserve battery mesh airtime.",
-            icon: Icons.security_rounded,
-            iconColor: AppTheme.slate500,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildZoneArchitectureRow({
-    required String zoneNumber,
-    required String title,
-    required String badge,
-    required Color badgeColor,
-    required Color badgeTextColor,
-    required String description,
-    required IconData icon,
-    required Color iconColor,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: AppTheme.slate50,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppTheme.slate200),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: iconColor.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(icon, color: iconColor, size: 18),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.slate900,
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                      decoration: BoxDecoration(
-                        color: badgeColor,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        badge,
-                        style: TextStyle(
-                          fontSize: 7.5,
-                          fontWeight: FontWeight.bold,
-                          color: badgeTextColor,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  description,
-                  style: const TextStyle(
-                    fontSize: 9.5,
-                    color: AppTheme.slate600,
-                    height: 1.3,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }

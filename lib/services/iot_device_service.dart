@@ -198,18 +198,18 @@ class IotDeviceService extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // 1. Verify Bluetooth Adapter State
-      final adapterState = await FlutterBluePlus.adapterState.first;
-      if (adapterState != BluetoothAdapterState.on) {
-        _log("⚠️ Bluetooth is OFF. Attempting to enable...");
-        try {
-          await FlutterBluePlus.turnOn();
-        } catch (_) {}
-      }
+      // 1. Verify Bluetooth Adapter State without blocking
+      try {
+        final state = FlutterBluePlus.adapterStateNow;
+        if (state != BluetoothAdapterState.on) {
+          _log("⚠️ Bluetooth is $state. Attempting to enable...");
+          await FlutterBluePlus.turnOn().timeout(const Duration(seconds: 2));
+        }
+      } catch (_) {}
 
       // 2. Check already connected / bonded system devices first
       try {
-        final bonded = await FlutterBluePlus.bondedDevices;
+        final bonded = await FlutterBluePlus.bondedDevices.timeout(const Duration(seconds: 2));
         for (final d in bonded) {
           final name = d.platformName.trim().toLowerCase();
           if (name.contains("raksha") || name.contains("esp32") || name.contains("sos")) {
@@ -256,6 +256,7 @@ class IotDeviceService extends ChangeNotifier {
       });
 
       // 4. Start scan with legacy mode enabled for ESP32 compatibility on Android 12+
+      _log("📡 Triggering BLE radio scan on Android...");
       await FlutterBluePlus.startScan(
         timeout: const Duration(seconds: 15),
         androidUsesFineLocation: true,

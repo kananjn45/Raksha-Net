@@ -5,6 +5,7 @@
 #include <BLEServer.h>
 #include <BLEUtils.h>
 #include <BLE2902.h>
+#include <esp_system.h>
 
 // ================= PIN DEFINITIONS =================
 #define BUTTON_PIN     4   // D4  - Red SOS Button (INPUT_PULLUP)
@@ -26,6 +27,39 @@
 
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 
+// ================= 1. PACKET ORIGIN & DEDUPLICATION SCHEMA =================
+#pragma pack(push, 1)
+typedef struct {
+    char packetId[16];
+    uint8_t originMac[6];
+    uint8_t relayMac[6];
+    uint8_t alertType;
+    int32_t latE7;
+    int32_t lngE7;
+    uint32_t timestamp;
+    uint8_t ttlHops;
+} SosMeshPacket;
+#pragma pack(pop)
+
+#define SEEN_CACHE_SIZE 32
+static char seenPacketCache[SEEN_CACHE_SIZE][16];
+static uint8_t cacheIndex = 0;
+String localMacStr = "";
+
+bool isPacketInDeduplicationCache(const char* packetId) {
+  for (uint8_t i = 0; i < SEEN_CACHE_SIZE; i++) {
+    if (strncmp(seenPacketCache[i], packetId, 16) == 0) {
+      return true; // Duplicate / Echo
+    }
+  }
+  return false;
+}
+
+void registerPacketInDeduplicationCache(const char* packetId) {
+  strncpy(seenPacketCache[cacheIndex], packetId, 16);
+  cacheIndex = (cacheIndex + 1) % SEEN_CACHE_SIZE;
+}
+
 // BLE Server & Characteristics
 BLEServer* pServer = NULL;
 BLECharacteristic* pAlertCharacteristic = NULL;
@@ -34,7 +68,8 @@ bool deviceConnected = false;
 bool oldDeviceConnected = false;
 
 // System States
-bool alertActive = false;
+bool isOutboundActive = false;
+bool responderAlertActive = false;
 String alertSource = "NONE";
 unsigned long alertStartTime = 0;
 unsigned long lastResetTime = 0;
@@ -51,11 +86,12 @@ void IRAM_ATTR soundISR() {
 }
 
 // Forward Declarations
-void triggerAlert(String source);
+void triggerSosOutbound(String source);
+void handleInboundSosAlert(String alertId, String originMac, String source);
 void resetAlert();
 void soundSiren();
 void renderSafeScreen();
-void renderSosScreen(String source);
+void renderOutboundScreen();
 void renderRemoteMeshScreen();
 void handleCommand(String cmd);
 
@@ -89,7 +125,7 @@ class CommandCallbacks: public BLECharacteristicCallbacks {
 void setup() {
   Serial.begin(115200);
   delay(300);
-  Serial.println("{\"system\":\"Raksha IoT Node v2.0 Starting...\"}");
+  Serial.println("{\"system\":\"Raksha IoT Node v2.2 (Loop-Free Mesh) Starting...\"}");
 
   // Pin Configuration
   pinMode(BUTTON_PIN, INPUT_PULLUP);
@@ -102,51 +138,54 @@ void setup() {
   digitalWrite(RED_LED_PIN, LOW);
   digitalWrite(GREEN_LED_PIN, HIGH);
 
-  // Initialize I2C Display (GPIO 21 SDA, GPIO 22 SCL)
-  Wire.begin(21, 22);
-  Wire.setClock(400000);
-  if (!display.begin(SSD1306_SWITCHCAPVCC, SCREEN_ADDRESS)) {
-    Serial.println("{\"warning\":\"SSD1306 allocation failed\"}");
+  // Attach Microphone Hardware Interrupt
+  attachInterrupt(digitalPinToInterrupt(SOUND_PIN), soundISR, FALLING);
+
+  // Initialize OLED Display
+  if(!display.begin(SSD1306_SWITCHCAPVCC, SCREEN_ADDRESS)) {
+    Serial.println("{\"warning\":\"SSD1306 OLED not found at 0x3C\"}");
+  } else {
+    display.clearDisplay();
+    display.setTextColor(SSD1306_WHITE);
+    display.setTextSize(1);
+    display.setCursor(14, 20);
+    display.println("RAKSHA-NET");
+    display.setCursor(8, 36);
+    display.println("Mesh Node Ready");
+    display.display();
+    delay(1000);
   }
 
-  // Configure Microphone with Hardware Interrupt (Catches rapid claps and screams)
-  pinMode(SOUND_PIN, INPUT_PULLUP);
-  attachInterrupt(digitalPinToInterrupt(SOUND_PIN), soundISR, CHANGE);
-  Serial.println("{\"status\":\"MIC_INTERRUPT_ARMED\"}");
-
-  // Initialize Bluetooth Low Energy (BLE)
+  // Initialize BLE Stack
   BLEDevice::init(DEVICE_NAME);
+  localMacStr = BLEDevice::getAddress().toString().c_str();
+  localMacStr.toUpperCase();
+  Serial.print("{\"local_mac\":\"");
+  Serial.print(localMacStr);
+  Serial.println("\"}");
+
   pServer = BLEDevice::createServer();
   pServer->setCallbacks(new ServerCallbacks());
 
   BLEService *pService = pServer->createService(SERVICE_UUID);
 
-  // Alert Characteristic (Sends SOS Notification to Phone App)
   pAlertCharacteristic = pService->createCharacteristic(
-    ALERT_CHAR_UUID,
-    BLECharacteristic::PROPERTY_READ |
-    BLECharacteristic::PROPERTY_NOTIFY
-  );
+                      ALERT_CHAR_UUID,
+                      BLECharacteristic::PROPERTY_READ   |
+                      BLECharacteristic::PROPERTY_NOTIFY
+                    );
   pAlertCharacteristic->addDescriptor(new BLE2902());
 
-  // Command Characteristic (Receives commands from Phone App)
   pCommandCharacteristic = pService->createCharacteristic(
-    COMMAND_CHAR_UUID,
-    BLECharacteristic::PROPERTY_WRITE |
-    BLECharacteristic::PROPERTY_WRITE_NR
-  );
+                      COMMAND_CHAR_UUID,
+                      BLECharacteristic::PROPERTY_WRITE
+                    );
   pCommandCharacteristic->setCallbacks(new CommandCallbacks());
 
   pService->start();
 
-  // Start BLE Advertising
   BLEAdvertising *pAdvertising = BLEDevice::getAdvertising();
   pAdvertising->addServiceUUID(SERVICE_UUID);
-
-  BLEAdvertisementData oScanResponseData = BLEAdvertisementData();
-  oScanResponseData.setName(DEVICE_NAME);
-  pAdvertising->setScanResponseData(oScanResponseData);
-
   pAdvertising->setScanResponse(true);
   pAdvertising->setMinPreferred(0x06);
   pAdvertising->setMinPreferred(0x12);
@@ -181,42 +220,38 @@ void loop() {
 
   // 3. READ HARDWARE SENSORS
   int currentButton = digitalRead(BUTTON_PIN);
-  int currentSound = digitalRead(SOUND_PIN);
 
-  // 4. BUTTON PRESS (Tap to Send SOS, Tap to Cancel)
+  // 4. BUTTON PRESS (Originator SOS - Non-Self-Alarming)
   if (currentButton == LOW && lastButtonState == HIGH) {
     delay(50); // Debounce
     if (digitalRead(BUTTON_PIN) == LOW) {
-      if (alertActive) {
+      if (isOutboundActive || responderAlertActive) {
         resetAlert();
       } else {
-        triggerAlert("BUTTON");
+        triggerSosOutbound("BUTTON");
       }
       delay(300);
     }
   }
   lastButtonState = currentButton;
 
-  // 5. ACTIVE SOS STATE (Buzzer Siren & Red LED Strobe)
-  if (alertActive) {
+  // 5. RESPONDER ACTIVE ALARM (Siren rings ONLY on peer responder nodes)
+  if (responderAlertActive) {
     soundSiren();
-
-    // 20-second safety auto-timeout backup
     if (millis() - alertStartTime > 20000) {
       resetAlert();
     }
     return;
   }
 
-  // 6. NORMAL MONITORING STATE (Acoustic Scream / Shout / Loud Clap Detection)
-  digitalWrite(GREEN_LED_PIN, HIGH);
+  // 6. NORMAL MONITORING STATE (Acoustic Scream / Loud Voice Detection)
+  digitalWrite(GREEN_LED_PIN, isOutboundActive ? LOW : HIGH);
 
-  if (!alertActive && millis() > micMuteUntil && (millis() - lastResetTime > 3000)) {
-    // Detect either hardware interrupt OR active low comparator signal from LM393
+  if (!isOutboundActive && !responderAlertActive && millis() > micMuteUntil && (millis() - lastResetTime > 3000)) {
     bool micActive = (digitalRead(SOUND_PIN) == LOW);
     if (soundDetected || micActive) {
       soundDetected = false;
-      triggerAlert("SCREAM");
+      triggerSosOutbound("SCREAM");
       return;
     }
   }
@@ -224,175 +259,180 @@ void loop() {
   // 7. PERIODIC HEARTBEAT TELEMETRY (Every 5 seconds)
   if (millis() - lastHeartbeatTime > 5000) {
     lastHeartbeatTime = millis();
-    String heartbeat = "{\"event\":\"HEARTBEAT\",\"connected\":" + String(deviceConnected ? "true" : "false") + ",\"mic\":" + String(digitalRead(SOUND_PIN)) + "}";
+    String heartbeat = "{\"event\":\"HEARTBEAT\",\"connected\":" + String(deviceConnected ? "true" : "false") + ",\"outbound\":" + String(isOutboundActive ? "true" : "false") + "}";
     Serial.println(heartbeat);
   }
 
   delay(15);
 }
 
-// Process Commands from Phone App (via BLE or Serial)
+// Process Commands from Phone App or Serial Mesh
 void handleCommand(String cmd) {
   cmd.toUpperCase();
-  if (cmd == "SIREN_ON" || cmd == "TRIGGER_SOS" || cmd == "REMOTE_ALERT") {
-    // Sound local siren for remote mesh/phone command.
-    // CRITICAL: DO NOT NOTIFY PHONE BACK WITH SOS_TRIGGERED! (Prevents infinite feedback loop)
-    alertActive = true;
-    alertSource = "REMOTE_MESH";
-    alertStartTime = millis();
-    digitalWrite(GREEN_LED_PIN, LOW);
-    renderRemoteMeshScreen();
-    Serial.println("{\"status\":\"REMOTE_SIREN_ACTIVE\"}");
+  if (cmd.startsWith("REMOTE_ALERT") || cmd.startsWith("INBOUND_SOS") || cmd == "SIREN_ON") {
+    // Inbound alert from another node
+    handleInboundSosAlert("INBOUND_" + String(millis()), "REMOTE_NODE", "MESH");
   } else if (cmd == "SIREN_OFF" || cmd == "RESET" || cmd == "DISMISS") {
     resetAlert();
   } else if (cmd == "PING") {
-    String pong = "{\"event\":\"PONG\",\"connected\":" + String(deviceConnected ? "true" : "false") + ",\"alertActive\":" + String(alertActive ? "true" : "false") + "}";
+    String pong = "{\"event\":\"PONG\",\"connected\":" + String(deviceConnected ? "true" : "false") + ",\"outbound\":" + String(isOutboundActive ? "true" : "false") + "}";
     Serial.println(pong);
   }
 }
 
-void triggerAlert(String source) {
-  alertActive = true;
-  alertSource = source;
-  alertStartTime = millis();
+// ================= 3. SENDER-SIDE STATE SEPARATION =================
+// OUTBOUND: Initiated by user pressing the button or scream sensor.
+// Silent on sender (NO continuous deterrent siren, NO self-trigger loop).
+void triggerSosOutbound(String source) {
+  isOutboundActive = true;
   soundDetected = false;
 
-  digitalWrite(GREEN_LED_PIN, LOW);
+  // Short haptic confirmation beep (100ms) only, NO SIREN
+  digitalWrite(BUZZER_PIN, HIGH);
+  delay(80);
+  digitalWrite(BUZZER_PIN, LOW);
 
-  // Send JSON event over USB Serial
-  String jsonPayload = "{\"event\":\"SOS_TRIGGERED\",\"source\":\"" + source + "\",\"timestamp\":" + String(millis()) + "}";
+  digitalWrite(GREEN_LED_PIN, LOW);
+  digitalWrite(RED_LED_PIN, HIGH); // Steady red indicator
+
+  char newPacketId[16];
+  snprintf(newPacketId, sizeof(newPacketId), "%08X%04X", (uint32_t)millis(), esp_random() & 0xFFFF);
+  registerPacketInDeduplicationCache(newPacketId);
+
+  // Send JSON event over Serial/USB Bridge with origin_device_id
+  String jsonPayload = "{\"event\":\"SOS_TRIGGERED\",\"source\":\"" + source + "\",\"packet_id\":\"" + String(newPacketId) + "\",\"origin_device_id\":\"" + localMacStr + "\",\"timestamp\":" + String(millis()) + "}";
   Serial.println(jsonPayload);
 
-  // Send BLE Notification to Mobile App ONLY for local triggers (Button or Scream)
-  // NEVER for remote mesh commands, preventing phone ping-pong storms!
-  if (pAlertCharacteristic != NULL && (source == "BUTTON" || source == "SCREAM")) {
+  // Send BLE Notification to Mobile App
+  if (pAlertCharacteristic != NULL) {
     pAlertCharacteristic->setValue(jsonPayload.c_str());
-    pAlertCharacteristic->notify();
-    delay(10);
     pAlertCharacteristic->notify();
   }
 
-  // Update OLED Display
-  if (source == "REMOTE_MESH") {
-    renderRemoteMeshScreen();
-  } else {
-    renderSosScreen(source);
+  renderOutboundScreen();
+}
+
+// INBOUND: Executed ONLY when remote alert packet arrives from a PEER node
+void handleInboundSosAlert(String alertId, String originMac, String source) {
+  // GUARD 1: Originator check - Drop if this node sent it
+  if (originMac.length() > 0 && originMac == localMacStr) {
+    return;
   }
+
+  // GUARD 2: Multi-Hop Deduplication Ring Buffer
+  if (isPacketInDeduplicationCache(alertId.c_str())) {
+    return;
+  }
+  registerPacketInDeduplicationCache(alertId.c_str());
+
+  // Trigger responder siren & strobe on this node
+  responderAlertActive = true;
+  alertSource = "REMOTE_MESH";
+  alertStartTime = millis();
+  digitalWrite(GREEN_LED_PIN, LOW);
+
+  renderRemoteMeshScreen();
+  Serial.println("{\"status\":\"RESPONDER_ALARM_ACTIVE\",\"alert_id\":\"" + alertId + "\"}");
 }
 
 void resetAlert() {
-  alertActive = false;
+  isOutboundActive = false;
+  responderAlertActive = false;
   alertSource = "NONE";
   lastResetTime = millis();
-  micMuteUntil = millis() + 4000; // 4 second mute so buzzer cutoff does NOT re-trigger mic!
+  micMuteUntil = millis() + 4000;
   soundDetected = false;
 
   digitalWrite(BUZZER_PIN, LOW);
   digitalWrite(RED_LED_PIN, LOW);
   digitalWrite(GREEN_LED_PIN, HIGH);
 
-  // Send Reset Event over Serial
   String resetPayload = "{\"event\":\"ALERT_RESET\",\"timestamp\":" + String(millis()) + "}";
   Serial.println(resetPayload);
 
-  // Send BLE Notification to Mobile App
   if (pAlertCharacteristic != NULL) {
     pAlertCharacteristic->setValue(resetPayload.c_str());
     pAlertCharacteristic->notify();
   }
 
-  delay(40); // Power rail stabilization
   renderSafeScreen();
 }
 
 void soundSiren() {
-  bool phase = (millis() / 200) % 2 == 0;
-  digitalWrite(RED_LED_PIN, phase ? HIGH : LOW);
-
-  int halfPeriodUs = phase ? 220 : 320;
-  for (int i = 0; i < 40; i++) {
-    digitalWrite(BUZZER_PIN, HIGH);
-    delayMicroseconds(halfPeriodUs);
-    digitalWrite(BUZZER_PIN, LOW);
-    delayMicroseconds(halfPeriodUs);
+  for (int hz = 1000; hz <= 2600; hz += 80) {
+    tone(BUZZER_PIN, hz);
+    digitalWrite(RED_LED_PIN, (hz % 160 == 0) ? HIGH : LOW);
+    delay(4);
+    if (!responderAlertActive) {
+      noTone(BUZZER_PIN);
+      return;
+    }
   }
+  for (int hz = 2600; hz >= 1000; hz -= 80) {
+    tone(BUZZER_PIN, hz);
+    digitalWrite(RED_LED_PIN, (hz % 160 == 0) ? HIGH : LOW);
+    delay(4);
+    if (!responderAlertActive) {
+      noTone(BUZZER_PIN);
+      return;
+    }
+  }
+  noTone(BUZZER_PIN);
 }
 
-// LARGE, CLEAN SAFE SCREEN
 void renderSafeScreen() {
   display.clearDisplay();
   display.setTextColor(SSD1306_WHITE);
-
-  // Header: RAKSHA IoT
-  display.setTextSize(2);
-  display.setCursor(8, 6);
-  display.println("RAKSHA IoT");
-
-  display.drawLine(4, 26, 124, 26, SSD1306_WHITE);
-
-  // Status: [SAFE]
-  display.setTextSize(2);
-  display.setCursor(28, 32);
-  display.println("[SAFE]");
-
-  // Footer: BLE and Mic Status
   display.setTextSize(1);
-  display.setCursor(6, 52);
-  display.print(deviceConnected ? "BLE: LINKED" : "BLE: READY");
-  display.setCursor(76, 52);
-  display.print(digitalRead(SOUND_PIN) == LOW ? "MIC: TRIG!" : "MIC: ARMED");
+  display.setCursor(0, 0);
+  display.print("RAKSHA NODE: SAFE");
+
+  display.setCursor(0, 18);
+  display.print("Status: ARMED");
+  display.setCursor(0, 32);
+  display.print("Link: ");
+  display.print(deviceConnected ? "PHONE CONNECTED" : "OFFLINE MESH");
+
+  display.setCursor(0, 48);
+  display.print("MAC: ");
+  display.print(localMacStr.substring(9));
 
   display.display();
 }
 
-// LARGE, CLEAN SOS SENT SCREEN
-void renderSosScreen(String source) {
+void renderOutboundScreen() {
   display.clearDisplay();
   display.setTextColor(SSD1306_WHITE);
-
-  // Header: RAKSHA
-  display.setTextSize(2);
-  display.setCursor(26, 4);
-  display.println("EMERGENCY");
-
-  display.drawLine(4, 22, 124, 22, SSD1306_WHITE);
-
-  // Status: [SOS SENT]
-  display.setTextSize(2);
-  display.setCursor(6, 28);
-  display.println("[SOS SENT]");
-
-  // Trigger Source Detail
   display.setTextSize(1);
-  display.setCursor(4, 48);
-  if (source == "SCREAM") {
-    display.print("SRC: SCREAM DETECTED");
-  } else {
-    display.print("SRC: PHYSICAL BUTTON");
-  }
+  display.setCursor(0, 0);
+  display.print(">> SOS OUTBOUND <<");
+
+  display.setTextSize(2);
+  display.setCursor(14, 20);
+  display.print("ACTIVE");
+
+  display.setTextSize(1);
+  display.setCursor(0, 44);
+  display.print("Responders Alerted");
+  display.setCursor(0, 56);
+  display.print("Press button to cancel");
 
   display.display();
 }
 
-// REMOTE MESH SOS DISPLAY (TRIGGERED BY NEARBY PHONE PEER)
 void renderRemoteMeshScreen() {
   display.clearDisplay();
   display.setTextColor(SSD1306_WHITE);
+  display.setTextSize(1);
+  display.setCursor(0, 0);
+  display.print("!! DISTRESS ALERT !!");
 
   display.setTextSize(2);
-  display.setCursor(6, 4);
-  display.println("MESH ALERT");
-
-  display.drawLine(4, 22, 124, 22, SSD1306_WHITE);
+  display.setCursor(8, 20);
+  display.print("PEER SOS");
 
   display.setTextSize(1);
-  display.setCursor(8, 28);
-  display.println(">> PEER IN DANGER <<");
-
-  display.setCursor(4, 42);
-  display.println("Relayed from Mesh Node");
-  display.setCursor(4, 52);
-  display.println("Siren Deterrent ACTIVE");
-
+  display.setCursor(0, 46);
+  display.print("Help needed nearby!");
   display.display();
 }

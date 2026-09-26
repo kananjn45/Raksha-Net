@@ -198,12 +198,12 @@ void setup() {
   // ================= 2. INITIALIZE ESP-NOW RADIO MESH ON LOCKED CHANNEL 1 =================
   WiFi.mode(WIFI_STA);
   WiFi.disconnect();
-  // Allow BLE and Wi-Fi radio coexistence so BLE GATT connections can establish
-  esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
+  // CRITICAL FOR MODERATOR: Disable Wi-Fi sleep so radio NEVER misses incoming hops!
+  esp_wifi_set_ps(WIFI_PS_NONE);
   esp_wifi_set_channel(1, WIFI_SECOND_CHAN_NONE);
 
   if (esp_now_init() == ESP_OK) {
-    Serial.println("{\"status\":\"ESP_NOW_MESH_ACTIVE\",\"channel\":1,\"ps\":\"MIN_MODEM\"}");
+    Serial.println("{\"status\":\"ESP_NOW_MESH_ACTIVE\",\"channel\":1,\"ps\":\"NONE\"}");
 
     // Register receiver callback
     #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)

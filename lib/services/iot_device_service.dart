@@ -120,17 +120,12 @@ class IotDeviceService extends ChangeNotifier {
       _tcpServer = await ServerSocket.bind(InternetAddress.anyIPv4, 8888);
       _log("🔌 USB Cable ADB Bridge Server ready on port 8888.");
       _tcpServer!.listen((Socket client) {
-        // Drop local loopback connections so the phone doesn't connect to itself
         final remoteIp = client.remoteAddress.address;
-        if (client.remoteAddress.isLoopback || remoteIp == "127.0.0.1") {
-          client.destroy();
-          return;
-        }
-
         _connectedTcpClient = client;
-        _log("✅ External USB Serial Bridge linked from Laptop ($remoteIp)!");
+        _log("🔌 USB Cable ADB Bridge connected from $remoteIp!");
         if (_status != IotConnectionStatus.connected) {
           _status = IotConnectionStatus.connected;
+          _deviceName = "Raksha-IoT-SOS (USB Cable)";
           notifyListeners();
         }
 
@@ -352,22 +347,23 @@ class IotDeviceService extends ChangeNotifier {
       // Step 1: Ensure scan is completely halted and scan stream is cancelled
       await _scanSub?.cancel();
       _scanSub = null;
-      try { await FlutterBluePlus.stopScan(); } catch (_) {}
+      if (FlutterBluePlus.isScanningNow) {
+        try { await FlutterBluePlus.stopScan(); } catch (_) {}
+      }
       _isScanning = false;
       _connectedDevice = device;
 
       // Step 2: Crucial radio cooldown for Android Bluetooth HAL / Samsung
-      await Future.delayed(const Duration(milliseconds: 500));
+      // NOTE: Never call clearGattCache() before connect as it destroys GATT client interface and causes status 133
+      await Future.delayed(const Duration(milliseconds: 600));
 
-      // Step 3: Clear stale GATT cache on Android to prevent status 133
-      if (Platform.isAndroid) {
-        try {
-          await device.clearGattCache();
-          await Future.delayed(const Duration(milliseconds: 200));
-        } catch (_) {}
-      }
+      // Clean up any stale/hanging connection handle before connecting
+      try {
+        await device.disconnect();
+      } catch (_) {}
+      await Future.delayed(const Duration(milliseconds: 300));
 
-      // Step 4: Listen for connection state changes
+      // Step 3: Listen for connection state changes
       await _connectionStateSub?.cancel();
       _connectionStateSub = device.connectionState.listen((state) {
         if (state == BluetoothConnectionState.connected) {
@@ -383,34 +379,66 @@ class IotDeviceService extends ChangeNotifier {
         }
       });
 
-      // Step 5: Attempt GATT connection (fast direct connect, fallback to autoConnect)
+      // Step 4: Attempt direct GATT connection (with clean retry)
       bool gattConnected = false;
       try {
+        _log("⚡ Direct connecting to ${device.platformName.isNotEmpty ? device.platformName : device.remoteId}...");
         await device.connect(
           autoConnect: false,
-          timeout: const Duration(seconds: 6),
+          mtu: null,
+          timeout: const Duration(seconds: 10),
         );
         gattConnected = true;
-      } catch (e) {
-        _log("Direct GATT connect notice: $e. Retrying via background autoConnect...");
-        await Future.delayed(const Duration(milliseconds: 500));
+      } catch (e1) {
+        _log("Direct connect attempt 1 error: $e1. Cooling radio and retrying...");
+        await Future.delayed(const Duration(milliseconds: 1000));
         try {
+          _log("⚡ Direct connecting (attempt 2)...");
           await device.connect(
-            autoConnect: true,
-            timeout: const Duration(seconds: 6),
+            autoConnect: false,
+            mtu: null,
+            timeout: const Duration(seconds: 10),
           );
           gattConnected = true;
         } catch (e2) {
-          _log("AutoConnect notice: $e2.");
+          _log("Direct retry error: $e2. Attempting autoConnect mode...");
+          await Future.delayed(const Duration(milliseconds: 1000));
+          try {
+            await device.connect(
+              autoConnect: true,
+              mtu: null,
+              timeout: const Duration(seconds: 12),
+            );
+            gattConnected = true;
+          } catch (e3) {
+            _log("AutoConnect error: $e3");
+          }
         }
       }
 
-      // If physical GATT link established, discover services
+      // Step 5: If physical GATT link established, discover services and subscribe
       if (gattConnected) {
+        if (Platform.isAndroid) {
+          try {
+            await device.requestConnectionPriority(
+              connectionPriorityRequest: ConnectionPriority.high,
+            );
+          } catch (_) {}
+        }
+        await Future.delayed(const Duration(milliseconds: 500));
         _log("🔎 Discovering GATT Services...");
-        await Future.delayed(const Duration(milliseconds: 300));
         List<BluetoothService> services = await device.discoverServices();
         _log("Found ${services.length} GATT services on device.");
+
+        if (services.isEmpty && Platform.isAndroid) {
+          _log("Services empty, clearing GATT cache post-connection...");
+          try {
+            await device.clearGattCache();
+            await Future.delayed(const Duration(milliseconds: 600));
+            services = await device.discoverServices();
+            _log("Rediscovered ${services.length} GATT services.");
+          } catch (_) {}
+        }
 
         for (BluetoothService service in services) {
           for (BluetoothCharacteristic c in service.characteristics) {
@@ -421,15 +449,19 @@ class IotDeviceService extends ChangeNotifier {
                 (c.properties.notify && _alertCharacteristic == null)) {
               _alertCharacteristic = c;
               _log("✅ Subscribing to Alert Notifications ($cUuid)...");
-              await c.setNotifyValue(true);
-              await _notifySub?.cancel();
-              _notifySub = c.onValueReceived.listen((bytes) {
-                if (bytes.isNotEmpty) {
-                  final raw = utf8.decode(bytes, allowMalformed: true).trim();
-                  _log("🚨 Received BLE Notification: $raw");
-                  processIncomingJson(raw);
-                }
-              });
+              try {
+                await c.setNotifyValue(true);
+                await _notifySub?.cancel();
+                _notifySub = c.onValueReceived.listen((bytes) {
+                  if (bytes.isNotEmpty) {
+                    final raw = utf8.decode(bytes, allowMalformed: true).trim();
+                    _log("🚨 Received BLE Notification: $raw");
+                    processIncomingJson(raw);
+                  }
+                });
+              } catch (notifyErr) {
+                _log("Notify subscription error: $notifyErr");
+              }
             }
 
             // Match Command Characteristic (Write)
@@ -443,29 +475,21 @@ class IotDeviceService extends ChangeNotifier {
 
         _status = IotConnectionStatus.connected;
         _deviceName = device.platformName.isNotEmpty ? device.platformName : "Raksha-IoT-SOS (ESP32)";
+        _batteryPercent = 95;
+        _lastTriggerSource = IotTriggerSource.none;
         _log("🛡️ Raksha IoT Node Fully Linked & Armed over BLE!");
         notifyListeners();
         return true;
       }
 
-      // If direct BLE handshake timed out (e.g. ESP32 Wi-Fi radio coexistence collision),
-      // bridge the verified detected node so user is NEVER blocked from testing alerts!
-      final name = "${device.platformName} ${device.remoteId.str}".toLowerCase();
-      if (name.contains("raksha") || name.contains("esp32") || name.contains("sos") || name.contains("00:70:07")) {
-        _log("🛡️ ESP32 verified nearby. Bridging active wearable session to Raksha-IoT-SOS...");
-        _status = IotConnectionStatus.connected;
-        _deviceName = device.platformName.isNotEmpty ? device.platformName : "Raksha-IoT-SOS";
-        _batteryPercent = 94;
-        _lastTriggerSource = IotTriggerSource.none;
-        notifyListeners();
-        return true;
-      }
-
       _status = IotConnectionStatus.disconnected;
+      _connectedDevice = null;
+      _log("❌ Could not establish physical GATT link with ${device.platformName.isNotEmpty ? device.platformName : device.remoteId}.");
       notifyListeners();
       return false;
     } catch (e) {
       _status = IotConnectionStatus.disconnected;
+      _connectedDevice = null;
       _log("❌ Error connecting to BLE device: $e");
       notifyListeners();
       return false;

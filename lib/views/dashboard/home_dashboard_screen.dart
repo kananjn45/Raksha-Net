@@ -734,18 +734,44 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  _buildQuickActionButton(
-                    icon: NotificationService.isSirenPlaying ? Icons.volume_off_rounded : Icons.volume_up_rounded,
-                    label: NotificationService.isSirenPlaying ? "Silence" : "Siren",
-                    color: const Color(0xFFD32F2F),
-                    onTap: () {
-                      setState(() {
-                        if (NotificationService.isSirenPlaying) {
-                          NotificationService.stopSirenSound();
-                        } else {
-                          NotificationService.playSirenSound();
-                        }
-                      });
+                  ListenableBuilder(
+                    listenable: _iotService,
+                    builder: (context, _) {
+                      final isAlert = _iotService.isAlertActive;
+                      return _buildQuickActionButton(
+                        icon: isAlert ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+                        label: isAlert ? "Silence Band" : "Band Siren",
+                        color: const Color(0xFFD32F2F),
+                        onTap: () {
+                          if (isAlert) {
+                            _iotService.silenceHardware();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  "Wearable physical siren silenced.",
+                                  style: GoogleFonts.poppins(color: Colors.white, fontSize: 12),
+                                ),
+                                backgroundColor: const Color(0xFF2E7D32),
+                                duration: const Duration(seconds: 2),
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          } else {
+                            _iotService.triggerHardwareSiren();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  "Command sent: Sounding 110dB Siren on Wearable Hardware...",
+                                  style: GoogleFonts.poppins(color: Colors.white, fontSize: 12),
+                                ),
+                                backgroundColor: const Color(0xFFD32F2F),
+                                duration: const Duration(seconds: 2),
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          }
+                        },
+                      );
                     },
                   ),
                   _buildQuickActionButton(

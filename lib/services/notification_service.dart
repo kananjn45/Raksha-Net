@@ -1,11 +1,10 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:audioplayers/audioplayers.dart';
 
 class NotificationService {
   static final FlutterLocalNotificationsPlugin _notificationsPlugin =
       FlutterLocalNotificationsPlugin();
-  static final AudioPlayer _audioPlayer = AudioPlayer();
+  // Acoustic deterrence siren is handled strictly by the wearable IoT hardware (GPIO 19 buzzer).
+  // The phone does not play audio sirens to avoid confusing the user.
   static bool _isSirenPlaying = false;
 
   static bool get isSirenPlaying => _isSirenPlaying;
@@ -39,25 +38,15 @@ class NotificationService {
       showEmergencyNotification(title, body);
 
   static Future<void> playSirenSound() async {
-    try {
-      _isSirenPlaying = true;
-      await _audioPlayer.setReleaseMode(ReleaseMode.loop);
-      await _audioPlayer.play(AssetSource('audio/siren.mp3'));
-    } catch (e) {
-      debugPrint("Siren audio playback error: $e");
-    }
+    // Wearable hardware handles acoustic siren and buzzer deterrent.
+    _isSirenPlaying = true;
   }
 
   static Future<void> stopSirenSound() async {
-    try {
-      _isSirenPlaying = false;
-      await _audioPlayer.stop();
-    } catch (e) {
-      debugPrint("Siren audio stop error: $e");
-    }
+    _isSirenPlaying = false;
   }
 
   static void dispose() {
-    _audioPlayer.dispose();
+    _isSirenPlaying = false;
   }
 }

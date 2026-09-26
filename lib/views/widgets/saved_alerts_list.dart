@@ -6,14 +6,10 @@ import '../../services/emergency_services_dispatcher.dart';
 
 class SavedAlertsList extends StatelessWidget {
   final List<EmergencyAlert> savedAlerts;
-  final VoidCallback onPreloadDemo;
-  final VoidCallback onClear;
 
   const SavedAlertsList({
     super.key,
     required this.savedAlerts,
-    required this.onPreloadDemo,
-    required this.onClear,
   });
 
   @override
@@ -31,33 +27,6 @@ class SavedAlertsList extends StatelessWidget {
                 fontWeight: FontWeight.bold,
                 color: AppTheme.textDark,
               ),
-            ),
-            Row(
-              children: [
-                TextButton.icon(
-                  style: TextButton.styleFrom(
-                    backgroundColor: AppTheme.lightBlush,
-                    foregroundColor: AppTheme.primaryBerry,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  ),
-                  onPressed: onPreloadDemo,
-                  icon: const Icon(Icons.dataset_outlined, size: 14),
-                  label: Text("Demo Data", style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.w600)),
-                ),
-                if (savedAlerts.isNotEmpty) ...[
-                  const SizedBox(width: 6),
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
-                      backgroundColor: const Color(0xFFFFEBEE),
-                      foregroundColor: const Color(0xFFD32F2F),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    ),
-                    onPressed: onClear,
-                    icon: const Icon(Icons.delete_outline, size: 14),
-                    label: Text("Clear", style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.w600)),
-                  ),
-                ],
-              ],
             ),
           ],
         ),

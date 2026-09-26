@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
-import '../../services/emergency_services_dispatcher.dart';
 import '../../services/notification_service.dart';
 
 class SosCountdownDialog {
@@ -18,7 +17,6 @@ class SosCountdownDialog {
     String selectedSeverity = AppConstants.severityCritical;
     final noteController = TextEditingController(text: initialNote);
     int countdown = 5; // 5-second false alarm grace period
-    bool dialPoliceAfterDispatch = false;
     Timer? timer;
 
     showDialog(
@@ -36,9 +34,6 @@ class SosCountdownDialog {
                 t.cancel();
                 Navigator.of(dialogContext).pop();
                 onConfirmed(selectedType, selectedSeverity, noteController.text.trim());
-                if (dialPoliceAfterDispatch) {
-                  EmergencyServicesDispatcher.dialNumber('112');
-                }
               }
             });
 
@@ -162,22 +157,23 @@ class SosCountdownDialog {
                         ),
                         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       ),
+                      isExpanded: true,
                       items: const [
                         DropdownMenuItem(
                           value: AppConstants.typeSecurity,
-                          child: Text("👮 Police / Physical Threat"),
+                          child: Text("👮 Physical Threat", overflow: TextOverflow.ellipsis),
                         ),
                         DropdownMenuItem(
                           value: "WOMEN_SAFETY",
-                          child: Text("🛡️ Women Distress / Harassment"),
+                          child: Text("🛡️ Women Safety", overflow: TextOverflow.ellipsis),
                         ),
                         DropdownMenuItem(
                           value: AppConstants.typeMedical,
-                          child: Text("🚑 Medical Emergency / Trauma"),
+                          child: Text("🚑 Medical Emergency", overflow: TextOverflow.ellipsis),
                         ),
                         DropdownMenuItem(
                           value: AppConstants.typeFire,
-                          child: Text("🔥 Fire / Trapped Hazard"),
+                          child: Text("🔥 Fire / Hazard", overflow: TextOverflow.ellipsis),
                         ),
                       ],
                       onChanged: (val) {
@@ -207,27 +203,6 @@ class SosCountdownDialog {
                         ),
                         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-
-                    // Quick Dial Police Checkbox
-                    CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      visualDensity: VisualDensity.compact,
-                      title: Text(
-                        "Auto-dial Police 112 after dispatch",
-                        style: GoogleFonts.poppins(
-                          color: AppTheme.textDark,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      value: dialPoliceAfterDispatch,
-                      activeColor: AppTheme.primaryBerry,
-                      checkColor: Colors.white,
-                      onChanged: (val) {
-                        setDialogState(() => dialPoliceAfterDispatch = val ?? false);
-                      },
                     ),
                   ],
                 ),
@@ -273,9 +248,6 @@ class SosCountdownDialog {
                           timer?.cancel();
                           Navigator.of(dialogContext).pop();
                           onConfirmed(selectedType, selectedSeverity, noteController.text.trim());
-                          if (dialPoliceAfterDispatch) {
-                            EmergencyServicesDispatcher.dialNumber('112');
-                          }
                         },
                         child: Text(
                           "DISPATCH NOW",

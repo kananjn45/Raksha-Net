@@ -360,7 +360,7 @@ class _IotNodeScreenState extends State<IotNodeScreen> {
               const Icon(Icons.sensors, color: AppTheme.primaryBerry, size: 20),
               const SizedBox(width: 8),
               Text(
-                "Live Hardware Sensors & Peripheral Status",
+                "Live Hardware Sensors Status",
                 style: GoogleFonts.poppins(
                   fontSize: 14,
                   fontWeight: FontWeight.bold,

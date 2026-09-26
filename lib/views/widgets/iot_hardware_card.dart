@@ -50,43 +50,50 @@ class IotHardwareCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: isConnected ? const Color(0xFFE8F5E9) : AppTheme.lightBlush,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.watch_outlined,
-                      color: isConnected ? const Color(0xFF2E7D32) : AppTheme.primaryBerry,
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        "Raksha IoT Wearable",
-                        style: GoogleFonts.poppins(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.textDark,
-                        ),
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: isConnected ? const Color(0xFFE8F5E9) : AppTheme.lightBlush,
+                        shape: BoxShape.circle,
                       ),
-                      Text(
-                        isConnected ? iotService.deviceName : "ESP32 SOS Band / Pendant",
-                        style: GoogleFonts.poppins(
-                          fontSize: 11,
-                          color: const Color(0xFF757575),
-                        ),
+                      child: Icon(
+                        Icons.watch_outlined,
+                        color: isConnected ? const Color(0xFF2E7D32) : AppTheme.primaryBerry,
+                        size: 22,
                       ),
-                    ],
-                  ),
-                ],
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            "Raksha IoT Wearable",
+                            style: GoogleFonts.poppins(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              color: AppTheme.textDark,
+                            ),
+                          ),
+                          Text(
+                            isConnected ? iotService.deviceName : "ESP32 SOS Band / Pendant",
+                            style: GoogleFonts.poppins(
+                              fontSize: 11,
+                              color: const Color(0xFF757575),
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
               GestureDetector(
                 onTap: () => BleScannerDialog.show(context),
                 child: Container(

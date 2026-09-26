@@ -13,13 +13,13 @@ class ResponderAlertDialog extends StatefulWidget {
     required this.onRespond,
   });
 
-  static void show(
+  static Future<void> show(
     BuildContext context, {
     required EmergencyAlert alert,
     required VoidCallback onDismiss,
     required Function(String responseText) onRespond,
   }) {
-    showDialog(
+    return showDialog(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => ResponderAlertDialog(

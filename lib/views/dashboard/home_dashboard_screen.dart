@@ -611,11 +611,24 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
               IotDevicesSection(
                 devices: _iotService.discoveredBleDevices,
                 isScanning: _iotService.isScanning,
+                isConnecting: _iotService.isConnecting,
+                connectingDeviceId: _iotService.connectingDeviceId,
                 isConnected: _iotService.isConnected,
                 connectedDeviceName: _iotService.deviceName,
                 batteryLevel: _iotService.batteryPercent,
                 triggerDescription: _iotService.triggerSourceDescription,
                 onConnect: (device) async {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        "Connecting to ${device.platformName.isNotEmpty ? device.platformName : 'Raksha IoT Device'}...",
+                        style: GoogleFonts.poppins(color: Colors.white, fontSize: 12),
+                      ),
+                      backgroundColor: AppTheme.primaryBerry,
+                      duration: const Duration(seconds: 2),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
                   final success = await _iotService.connectToBleDevice(device);
                   if (!success && mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(

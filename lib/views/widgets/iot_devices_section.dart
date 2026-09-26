@@ -6,6 +6,8 @@ import '../../core/theme/app_theme.dart';
 class IotDevicesSection extends StatelessWidget {
   final List<ScanResult> devices;
   final bool isScanning;
+  final bool isConnecting;
+  final String? connectingDeviceId;
   final bool isConnected;
   final String? connectedDeviceName;
   final int batteryLevel;
@@ -20,6 +22,8 @@ class IotDevicesSection extends StatelessWidget {
     super.key,
     required this.devices,
     required this.isScanning,
+    this.isConnecting = false,
+    this.connectingDeviceId,
     this.isConnected = false,
     this.connectedDeviceName,
     this.batteryLevel = 98,
@@ -207,7 +211,7 @@ class IotDevicesSection extends StatelessWidget {
       );
     }
 
-    // 2. Not connected: show scanning / discovered devices / empty state with simulated band option
+    // 2. Not connected: show scanning / discovered devices / empty state
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -224,6 +228,34 @@ class IotDevicesSection extends StatelessWidget {
             ),
             Row(
               children: [
+                if (onSimulate != null)
+                  InkWell(
+                    onTap: onSimulate,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                      margin: const EdgeInsets.only(right: 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE8F5E9),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFA5D6A7)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.flash_on_rounded, size: 12, color: Color(0xFF2E7D32)),
+                          const SizedBox(width: 3),
+                          Text(
+                            "VIRTUAL BAND",
+                            style: GoogleFonts.poppins(
+                              color: const Color(0xFF2E7D32),
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 if (isScanning) ...[
                   const SizedBox(
                     width: 14,
@@ -233,7 +265,7 @@ class IotDevicesSection extends StatelessWidget {
                       color: AppTheme.primaryBerry,
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   Text(
                     "SCANNING",
                     style: GoogleFonts.poppins(
@@ -426,6 +458,11 @@ class IotDevicesSection extends StatelessWidget {
             itemBuilder: (context, index) {
               final scanResult = devices[index];
               final device = scanResult.device;
+              final isThisDeviceConnecting = isConnecting && (connectingDeviceId == device.remoteId.str);
+              final isRakshaNode = device.platformName.toLowerCase().contains("raksha") ||
+                  scanResult.advertisementData.advName.toLowerCase().contains("raksha") ||
+                  device.remoteId.str.contains("00:70:07");
+
               final name = device.platformName.isNotEmpty
                   ? device.platformName
                   : (scanResult.advertisementData.advName.isNotEmpty
@@ -437,10 +474,15 @@ class IotDevicesSection extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFEEEEEE)),
+                  border: Border.all(
+                    color: isRakshaNode ? const Color(0xFFA5D6A7) : const Color(0xFFEEEEEE),
+                    width: isRakshaNode ? 1.5 : 1,
+                  ),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.02),
+                      color: isRakshaNode
+                          ? const Color(0xFF2E7D32).withValues(alpha: 0.04)
+                          : Colors.black.withValues(alpha: 0.02),
                       blurRadius: 4,
                       offset: const Offset(0, 2),
                     ),
@@ -448,19 +490,48 @@ class IotDevicesSection extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.watch, color: Color(0xFF1976D2), size: 28),
+                    Icon(
+                      Icons.watch,
+                      color: isRakshaNode ? const Color(0xFF2E7D32) : const Color(0xFF1976D2),
+                      size: 28,
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            name,
-                            style: GoogleFonts.poppins(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 14,
-                              color: AppTheme.textDark,
-                            ),
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  name,
+                                  style: GoogleFonts.poppins(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 14,
+                                    color: AppTheme.textDark,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (isRakshaNode) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFE8F5E9),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    "HARDWARE",
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.bold,
+                                      color: const Color(0xFF2E7D32),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                           Text(
                             device.remoteId.str,
@@ -474,18 +545,34 @@ class IotDevicesSection extends StatelessWidget {
                     ),
                     ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.primaryBerry,
+                        backgroundColor: isRakshaNode ? const Color(0xFF2E7D32) : AppTheme.primaryBerry,
                         foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                         minimumSize: const Size(0, 32),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
                         elevation: 0,
                       ),
-                      onPressed: () => onConnect(device),
-                      child: Text(
-                        "Connect",
-                        style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.bold),
-                      ),
+                      onPressed: isConnecting ? null : () => onConnect(device),
+                      child: isThisDeviceConnecting
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const SizedBox(
+                                  width: 12,
+                                  height: 12,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  "Connecting...",
+                                  style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.bold),
+                                ),
+                              ],
+                            )
+                          : Text(
+                              "Connect",
+                              style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.bold),
+                            ),
                     ),
                   ],
                 ),

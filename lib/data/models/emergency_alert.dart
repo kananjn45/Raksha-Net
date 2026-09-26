@@ -34,7 +34,7 @@ class EmergencyAlert {
     required this.description,
     required this.timestamp,
     this.ttlHops = 5,
-    this.isSyncedToCloud = false,
+    bool isSyncedToCloud = false,
     bool? isSynced,
     this.syncTimestamp,
     this.gatewayNodeId,

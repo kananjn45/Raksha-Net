@@ -54,6 +54,12 @@ class LocationHelper {
 
   static GnssLocationData? get lastKnownGnss => _cachedLastGnss;
 
+  /// Returns (latitude, longitude) record for simple callers
+  static Future<(double, double)> getCurrentLocation() async {
+    final gnss = await getCurrentGnssData();
+    return (gnss.latitude, gnss.longitude);
+  }
+
   /// High-accuracy GNSS fix with fallback to last known GPS before entering dead zone
   static Future<GnssLocationData> getCurrentGnssData() async {
     try {

@@ -57,7 +57,7 @@ class HybridStatusBar extends StatelessWidget {
                         color: beaconColor,
                         boxShadow: [
                           BoxShadow(
-                            color: beaconColor.withOpacity(0.45),
+                            color: beaconColor.withValues(alpha: 0.45),
                             blurRadius: 6,
                             spreadRadius: 1.5,
                           ),

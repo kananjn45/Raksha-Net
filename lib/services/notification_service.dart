@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:audioplayers/audioplayers.dart';
 
@@ -42,14 +43,18 @@ class NotificationService {
       _isSirenPlaying = true;
       await _audioPlayer.setReleaseMode(ReleaseMode.loop);
       await _audioPlayer.play(AssetSource('audio/siren.mp3'));
-    } catch (_) {}
+    } catch (e) {
+      debugPrint("Siren audio playback error: $e");
+    }
   }
 
   static Future<void> stopSirenSound() async {
     try {
       _isSirenPlaying = false;
       await _audioPlayer.stop();
-    } catch (_) {}
+    } catch (e) {
+      debugPrint("Siren audio stop error: $e");
+    }
   }
 
   static void dispose() {

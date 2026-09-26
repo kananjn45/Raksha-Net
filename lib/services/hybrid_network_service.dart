@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
-import '../core/constants/app_constants.dart';
 import '../data/local/hive_storage_service.dart';
 import '../data/models/emergency_alert.dart';
 import 'firebase_sync_service.dart';

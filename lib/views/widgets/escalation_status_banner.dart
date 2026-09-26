@@ -29,7 +29,7 @@ class EscalationStatusBanner extends StatelessWidget {
           border: Border.all(color: AppTheme.crimson500, width: 1.2),
           boxShadow: [
             BoxShadow(
-              color: AppTheme.crimson500.withOpacity(0.08),
+              color: AppTheme.crimson500.withValues(alpha: 0.08),
               blurRadius: 10,
               offset: const Offset(0, 3),
             ),
@@ -153,7 +153,7 @@ class EscalationStatusBanner extends StatelessWidget {
           border: Border.all(color: const Color(0xFF2563EB), width: 1.2),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFF2563EB).withOpacity(0.08),
+              color: const Color(0xFF2563EB).withValues(alpha: 0.08),
               blurRadius: 10,
               offset: const Offset(0, 3),
             ),

@@ -48,6 +48,10 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   final Set<String> _processedPacketIds = {};
   DateTime? _lastAlertBroadcastTime;
 
+  void _onServiceUpdated() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
@@ -64,9 +68,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         if (mounted) setState(() {});
       },
     );
-    _hybridService.addListener(() {
-      if (mounted) setState(() {});
-    });
+    _hybridService.addListener(_onServiceUpdated);
 
     _iotService.init(
       onSos: (source, note) {
@@ -77,13 +79,14 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         );
       },
     );
-    _iotService.addListener(() {
-      if (mounted) setState(() {});
-    });
+    _iotService.addListener(_onServiceUpdated);
   }
 
   @override
   void dispose() {
+    _hybridService.removeListener(_onServiceUpdated);
+    _iotService.removeListener(_onServiceUpdated);
+    _meshService.removeListener(_onServiceUpdated);
     _meshService.disposeService();
     _hybridService.disposeService();
     _iotService.dispose();
@@ -149,9 +152,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
 
       if (allEssentialGranted) {
         _meshService.init(onData: _handleReceivedPayload);
-        _meshService.addListener(() {
-          if (mounted) setState(() {});
-        });
+        _meshService.addListener(_onServiceUpdated);
       }
     } catch (e) {
       debugPrint("Permission error: $e");
@@ -450,7 +451,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             border: const Border(bottom: BorderSide(color: Color(0xFFEEEEEE))),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.02),
+                color: Colors.black.withValues(alpha: 0.02),
                 blurRadius: 4,
                 offset: const Offset(0, 2),
               ),
@@ -669,7 +670,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             color: Colors.white,
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.05),
+                color: Colors.black.withValues(alpha: 0.05),
                 blurRadius: 20,
                 offset: const Offset(0, -5),
               ),
@@ -755,7 +756,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                     color: const Color(0xFFFFEBEE),
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0xFFD32F2F).withOpacity(0.18),
+                        color: const Color(0xFFD32F2F).withValues(alpha: 0.18),
                         blurRadius: 20,
                         spreadRadius: 4,
                       ),
@@ -782,7 +783,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: const Color(0xFFD32F2F).withOpacity(0.45),
+                            color: const Color(0xFFD32F2F).withValues(alpha: 0.45),
                             blurRadius: 14,
                             spreadRadius: 2,
                             offset: const Offset(0, 4),
@@ -844,9 +845,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: color.withOpacity(0.08),
+          color: color.withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: color.withOpacity(0.2)),
+          border: Border.all(color: color.withValues(alpha: 0.2)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,

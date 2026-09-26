@@ -105,11 +105,11 @@ class SavedAlertsList extends StatelessWidget {
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: alert.isSynced ? const Color(0xFFEEEEEE) : AppTheme.primaryBerry.withOpacity(0.5),
+                    color: alert.isSynced ? const Color(0xFFEEEEEE) : AppTheme.primaryBerry.withValues(alpha: 0.5),
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.03),
+                      color: Colors.black.withValues(alpha: 0.03),
                       blurRadius: 6,
                       offset: const Offset(0, 2),
                     ),

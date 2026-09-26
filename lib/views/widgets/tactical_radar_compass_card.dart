@@ -122,7 +122,7 @@ class _TacticalRadarCompassCardState extends State<TacticalRadarCompassCard>
         border: Border.all(color: AppTheme.slate200),
         boxShadow: [
           BoxShadow(
-            color: AppTheme.violet600.withOpacity(0.04),
+            color: AppTheme.violet600.withValues(alpha: 0.04),
             blurRadius: 18,
             offset: const Offset(0, 4),
           ),
@@ -268,7 +268,7 @@ class _TacticalRadarCompassCardState extends State<TacticalRadarCompassCard>
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 6, vertical: 2.5),
                             decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.1),
+                              color: Colors.white.withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Row(
@@ -292,7 +292,7 @@ class _TacticalRadarCompassCardState extends State<TacticalRadarCompassCard>
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 6, vertical: 2.5),
                             decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.1),
+                              color: Colors.white.withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
@@ -321,7 +321,7 @@ class _TacticalRadarCompassCardState extends State<TacticalRadarCompassCard>
                     border: Border.all(color: const Color(0xFF475569), width: 1.5),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withOpacity(0.35),
+                        color: Colors.black.withValues(alpha: 0.35),
                         blurRadius: 10,
                         spreadRadius: 2,
                       ),
@@ -341,8 +341,8 @@ class _TacticalRadarCompassCardState extends State<TacticalRadarCompassCard>
                             gradient: SweepGradient(
                               colors: [
                                 Colors.transparent,
-                                AppTheme.violet600.withOpacity(0.25),
-                                AppTheme.pink500.withOpacity(0.35),
+                                AppTheme.violet600.withValues(alpha: 0.25),
+                                AppTheme.pink500.withValues(alpha: 0.35),
                               ],
                               stops: const [0.0, 0.75, 1.0],
                             ),
@@ -357,7 +357,7 @@ class _TacticalRadarCompassCardState extends State<TacticalRadarCompassCard>
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           border: Border.all(
-                            color: Colors.white.withOpacity(0.08),
+                            color: Colors.white.withValues(alpha: 0.08),
                             width: 1,
                           ),
                         ),
@@ -454,7 +454,7 @@ class _TacticalRadarCompassCardState extends State<TacticalRadarCompassCard>
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF0F172A).withOpacity(0.85),
+                            color: const Color(0xFF0F172A).withValues(alpha: 0.85),
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: Text(

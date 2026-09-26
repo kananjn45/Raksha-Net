@@ -22,6 +22,7 @@ class MeshNetworkService extends ChangeNotifier {
 
   // Dev 2 Enhancement: Auto-connect to discovered bystander peers without manual prompt
   bool _autoConnectPeers = true;
+  final Set<String> _pendingInvites = {};
 
   Function(dynamic data)? onDataReceived;
 
@@ -82,11 +83,16 @@ class MeshNetworkService extends ChangeNotifier {
           // Dev 2: Auto-connect to unbonded bystander phones for instant emergency routing
           if (_autoConnectPeers) {
             for (var dev in devicesList) {
-              if (dev.state == SessionState.notConnected) {
-                _nearbyService?.invitePeer(
-                  deviceID: dev.deviceId,
-                  deviceName: dev.deviceName,
-                );
+              if (dev.state == SessionState.connected) {
+                _pendingInvites.remove(dev.deviceId);
+              } else if (dev.state == SessionState.notConnected) {
+                if (!_pendingInvites.contains(dev.deviceId)) {
+                  _pendingInvites.add(dev.deviceId);
+                  _nearbyService?.invitePeer(
+                    deviceID: dev.deviceId,
+                    deviceName: dev.deviceName,
+                  );
+                }
               }
             }
           }

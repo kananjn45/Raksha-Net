@@ -595,6 +595,9 @@ class IotDeviceService extends ChangeNotifier {
       } catch (_) {}
     }
 
+    // Send command via Local UDP broadcast
+    _sendUdpBroadcast(cmd);
+
     notifyListeners();
   }
 
@@ -620,6 +623,9 @@ class IotDeviceService extends ChangeNotifier {
         _connectedTcpClient!.write("RESET\n");
       } catch (_) {}
     }
+
+    // Send command via Local UDP broadcast
+    _sendUdpBroadcast("RESET\n");
 
     notifyListeners();
     onHardwareReset?.call();
@@ -649,6 +655,9 @@ class IotDeviceService extends ChangeNotifier {
       } catch (_) {}
     }
 
+    // Send command via Local UDP broadcast
+    _sendUdpBroadcast(cmd);
+
     notifyListeners();
   }
 
@@ -670,6 +679,10 @@ class IotDeviceService extends ChangeNotifier {
         _connectedTcpClient!.write(cmd);
       } catch (_) {}
     }
+
+    // Send command via Local UDP broadcast
+    _sendUdpBroadcast(cmd);
+
     notifyListeners();
   }
 

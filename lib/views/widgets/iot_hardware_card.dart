@@ -21,7 +21,7 @@ class IotHardwareCard extends StatelessWidget {
 
     final Color cardBorderColor = isAlert
         ? AppTheme.crimson500
-        : (isConnected ? AppTheme.meshGreen500.withOpacity(0.4) : AppTheme.slate200);
+        : (isConnected ? AppTheme.meshGreen500.withValues(alpha: 0.4) : AppTheme.slate200);
 
     return Container(
       decoration: BoxDecoration(
@@ -31,8 +31,8 @@ class IotHardwareCard extends StatelessWidget {
         boxShadow: [
           BoxShadow(
             color: isAlert
-                ? AppTheme.pink500.withOpacity(0.18)
-                : AppTheme.violet600.withOpacity(0.04),
+                ? AppTheme.pink500.withValues(alpha: 0.18)
+                : AppTheme.violet600.withValues(alpha: 0.04),
             blurRadius: 16,
             offset: const Offset(0, 4),
           ),
@@ -72,7 +72,7 @@ class IotHardwareCard extends StatelessWidget {
                             boxShadow: !isConnected && !isAlert
                                 ? [
                                     BoxShadow(
-                                      color: AppTheme.violet600.withOpacity(0.25),
+                                      color: AppTheme.violet600.withValues(alpha: 0.25),
                                       blurRadius: 8,
                                       offset: const Offset(0, 2),
                                     ),
@@ -175,7 +175,7 @@ class IotHardwareCard extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: AppTheme.meshGreen500.withOpacity(0.4)),
+                        border: Border.all(color: AppTheme.meshGreen500.withValues(alpha: 0.4)),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -206,7 +206,7 @@ class IotHardwareCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(10),
                           boxShadow: [
                             BoxShadow(
-                              color: AppTheme.pink500.withOpacity(0.28),
+                              color: AppTheme.pink500.withValues(alpha: 0.28),
                               blurRadius: 8,
                               offset: const Offset(0, 2),
                             ),
@@ -449,7 +449,7 @@ class IotHardwareCard extends StatelessWidget {
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
-                  color: color.withOpacity(0.12),
+                  color: color.withValues(alpha: 0.12),
                   blurRadius: 4,
                   offset: const Offset(0, 1),
                 ),

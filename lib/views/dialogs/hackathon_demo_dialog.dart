@@ -116,7 +116,7 @@ class _HackathonDemoDialogState extends State<HackathonDemoDialog> {
                       width: 36,
                       height: 36,
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.18),
+                        color: Colors.white.withValues(alpha: 0.18),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Icon(Icons.shield_rounded, color: Colors.amber, size: 22),
@@ -294,7 +294,7 @@ class _HackathonDemoDialogState extends State<HackathonDemoDialog> {
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
         color: isActive
-            ? badgeColor.withOpacity(0.08)
+            ? badgeColor.withValues(alpha: 0.08)
             : (isCompleted ? AppTheme.meshGreen50 : AppTheme.slate50),
         borderRadius: BorderRadius.circular(8),
         border: Border.all(

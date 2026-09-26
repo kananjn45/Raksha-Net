@@ -55,7 +55,7 @@ class _GnssCoordinateCardState extends State<GnssCoordinateCard> {
         border: Border.all(color: AppTheme.slate200),
         boxShadow: [
           BoxShadow(
-            color: AppTheme.violet600.withOpacity(0.04),
+            color: AppTheme.violet600.withValues(alpha: 0.04),
             blurRadius: 16,
             offset: const Offset(0, 4),
           ),
@@ -109,7 +109,7 @@ class _GnssCoordinateCardState extends State<GnssCoordinateCard> {
                               border: Border.all(
                                 color: gnss?.isFromCache == true
                                     ? const Color(0xFFFDE68A)
-                                    : AppTheme.meshGreen500.withOpacity(0.4),
+                                    : AppTheme.meshGreen500.withValues(alpha: 0.4),
                                 width: 0.8,
                               ),
                             ),

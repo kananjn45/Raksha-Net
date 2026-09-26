@@ -146,7 +146,7 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                      color: AppTheme.violet600.withOpacity(0.3),
+                      color: AppTheme.violet600.withValues(alpha: 0.3),
                       blurRadius: 8,
                       offset: const Offset(0, 2),
                     ),
@@ -245,7 +245,7 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
                           borderRadius: BorderRadius.circular(10),
                           boxShadow: [
                             BoxShadow(
-                              color: AppTheme.pink500.withOpacity(0.3),
+                              color: AppTheme.pink500.withValues(alpha: 0.3),
                               blurRadius: 8,
                               offset: const Offset(0, 2),
                             ),
@@ -391,7 +391,7 @@ class _BleScannerDialogState extends State<BleScannerDialog> {
                                   boxShadow: isEsp
                                       ? [
                                           BoxShadow(
-                                            color: AppTheme.pink500.withOpacity(0.3),
+                                            color: AppTheme.pink500.withValues(alpha: 0.3),
                                             blurRadius: 6,
                                             offset: const Offset(0, 2),
                                           ),

@@ -300,7 +300,7 @@ class _MeshTopologyCardState extends State<MeshTopologyCard>
       padding: const EdgeInsets.all(6),
       decoration: BoxDecoration(
         color: isHighlighted
-            ? accentColor.withOpacity(0.25)
+            ? accentColor.withValues(alpha: 0.25)
             : const Color(0xFF1E293B),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
@@ -310,7 +310,7 @@ class _MeshTopologyCardState extends State<MeshTopologyCard>
         boxShadow: isHighlighted
             ? [
                 BoxShadow(
-                  color: accentColor.withOpacity(0.5),
+                  color: accentColor.withValues(alpha: 0.5),
                   blurRadius: 10,
                   spreadRadius: 2,
                 ),
@@ -323,7 +323,7 @@ class _MeshTopologyCardState extends State<MeshTopologyCard>
             width: 26,
             height: 26,
             decoration: BoxDecoration(
-              color: accentColor.withOpacity(0.2),
+              color: accentColor.withValues(alpha: 0.2),
               shape: BoxShape.circle,
             ),
             child: Icon(icon, color: accentColor, size: 14),
@@ -345,7 +345,7 @@ class _MeshTopologyCardState extends State<MeshTopologyCard>
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 7.5,
-              color: Colors.white.withOpacity(0.7),
+              color: Colors.white.withValues(alpha: 0.7),
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,

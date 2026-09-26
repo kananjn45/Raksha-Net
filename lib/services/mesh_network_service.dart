@@ -36,6 +36,8 @@ class MeshNetworkService extends ChangeNotifier {
 
   final String _nodeId = "phone_${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}";
   String get nodeId => _nodeId;
+  late final String _localDeviceName = "Guardian-Node-${_nodeId.substring(_nodeId.length - 4)}";
+  String get localDeviceName => _localDeviceName;
 
   int broadcastData(String data) => broadcastMessage(data);
 
@@ -64,6 +66,7 @@ class MeshNetworkService extends ChangeNotifier {
       await _nearbyService!.init(
         serviceType: AppConstants.meshServiceType,
         strategy: Strategy.P2P_CLUSTER,
+        deviceName: _localDeviceName,
         callback: (isRunning) async {
           if (isRunning) {
             await _nearbyService!.startAdvertisingPeer();
@@ -78,11 +81,21 @@ class MeshNetworkService extends ChangeNotifier {
 
       _stateSubscription = _nearbyService!.stateChangedSubscription(
         callback: (devicesList) {
-          _devices = devicesList;
+          // Filter out the local phone itself, self-loopbacks, and host phone model
+          _devices = devicesList.where((d) {
+            final name = d.deviceName.toLowerCase().trim();
+            if (d.deviceName == _localDeviceName) return false;
+            if (d.deviceId == _nodeId) return false;
+            if (name.contains(_nodeId.toLowerCase())) return false;
+            if (name.contains("sm-e225f") || name == "samsung" || name.startsWith("samsung sm-e225f")) {
+              return false;
+            }
+            return true;
+          }).toList();
 
           // Dev 2: Auto-connect to unbonded bystander phones for instant emergency routing
           if (_autoConnectPeers) {
-            for (var dev in devicesList) {
+            for (var dev in _devices) {
               if (dev.state == SessionState.connected) {
                 _pendingInvites.remove(dev.deviceId);
               } else if (dev.state == SessionState.notConnected) {

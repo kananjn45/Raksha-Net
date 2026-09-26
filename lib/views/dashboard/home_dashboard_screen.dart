@@ -153,6 +153,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       if (allEssentialGranted) {
         _meshService.init(onData: _handleReceivedPayload);
         _meshService.addListener(_onServiceUpdated);
+        _iotService.scanForBleDevices(autoConnect: true);
       }
     } catch (e) {
       debugPrint("Permission error: $e");
@@ -160,6 +161,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         _permissionsGranted = true;
       });
       _meshService.init(onData: _handleReceivedPayload);
+      _iotService.scanForBleDevices(autoConnect: true);
     }
   }
 

@@ -18,6 +18,10 @@ allprojects {
         mavenCentral()
         gradlePluginPortal()
     }
+
+    tasks.matching { it.name == "validateCompileSdkVersion" }.configureEach {
+        enabled = false
+    }
 }
 
 

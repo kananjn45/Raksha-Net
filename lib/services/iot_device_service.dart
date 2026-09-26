@@ -264,8 +264,9 @@ class IotDeviceService extends ChangeNotifier {
       // 4. Start BLE scan without fine location lock (standard Android BLE scan)
       _log("📡 Triggering BLE radio scan on Android...");
       await FlutterBluePlus.startScan(
-        timeout: const Duration(seconds: 15),
+        timeout: const Duration(seconds: 25),
         androidUsesFineLocation: false,
+        androidScanMode: AndroidScanMode.lowLatency,
         continuousUpdates: true,
       );
     } catch (e) {

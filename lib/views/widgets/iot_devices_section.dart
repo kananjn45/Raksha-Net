@@ -85,7 +85,59 @@ class IotDevicesSection extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 10),
-        if (devices.isEmpty && !isScanning)
+        if (devices.isEmpty && isScanning)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFAFAFB),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFEEEEEE)),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: const BoxDecoration(
+                    color: AppTheme.lightBlush,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AppTheme.primaryBerry,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        "Scanning for Wearables...",
+                        style: GoogleFonts.poppins(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                          color: AppTheme.textDark,
+                        ),
+                      ),
+                      Text(
+                        "Listening for nearby Raksha ESP32 SOS wearable band",
+                        style: GoogleFonts.poppins(
+                          fontSize: 11,
+                          color: const Color(0xFF757575),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          )
+        else if (devices.isEmpty && !isScanning)
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(20),
@@ -153,7 +205,11 @@ class IotDevicesSection extends StatelessWidget {
             itemBuilder: (context, index) {
               final scanResult = devices[index];
               final device = scanResult.device;
-              final name = device.platformName.isNotEmpty ? device.platformName : "Raksha BLE Node";
+              final name = device.platformName.isNotEmpty
+                  ? device.platformName
+                  : (scanResult.advertisementData.advName.isNotEmpty
+                      ? scanResult.advertisementData.advName
+                      : "Raksha BLE Node (${device.remoteId.str.length > 5 ? device.remoteId.str.substring(device.remoteId.str.length - 5) : device.remoteId.str})");
 
               return Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),

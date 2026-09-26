@@ -81,19 +81,16 @@ class MeshNetworkService extends ChangeNotifier {
 
       _stateSubscription = _nearbyService!.stateChangedSubscription(
         callback: (devicesList) {
-          // Filter out the local phone itself, self-loopbacks, and host phone model
+          debugPrint("📡 [Mesh Nearby] Discovered ${devicesList.length} peers from radio: ${devicesList.map((d) => "${d.deviceName}(${d.deviceId}): state ${d.state}").join(", ")}");
+
+          // Only filter out the local phone itself or duplicate loopbacks
           _devices = devicesList.where((d) {
-            final name = d.deviceName.toLowerCase().trim();
-            if (d.deviceName == _localDeviceName) return false;
+            if (d.deviceName.trim() == _localDeviceName.trim()) return false;
             if (d.deviceId == _nodeId) return false;
-            if (name.contains(_nodeId.toLowerCase())) return false;
-            if (name.contains("sm-e225f") || name == "samsung" || name.startsWith("samsung sm-e225f")) {
-              return false;
-            }
             return true;
           }).toList();
 
-          // Dev 2: Auto-connect to unbonded bystander phones for instant emergency routing
+          // Auto-connect to discovered bystander phones for instant emergency routing
           if (_autoConnectPeers) {
             for (var dev in _devices) {
               if (dev.state == SessionState.connected) {
@@ -101,6 +98,7 @@ class MeshNetworkService extends ChangeNotifier {
               } else if (dev.state == SessionState.notConnected) {
                 if (!_pendingInvites.contains(dev.deviceId)) {
                   _pendingInvites.add(dev.deviceId);
+                  debugPrint("🤝 [Mesh Nearby] Inviting peer: ${dev.deviceName} (${dev.deviceId})");
                   _nearbyService?.invitePeer(
                     deviceID: dev.deviceId,
                     deviceName: dev.deviceName,
@@ -184,6 +182,27 @@ class MeshNetworkService extends ChangeNotifier {
       'timestamp': DateTime.now().toIso8601String().substring(11, 19),
     };
     return broadcastMessage(jsonEncode(ackMap));
+  }
+
+  Future<void> restartDiscovery() async {
+    _statusMessage = "🔄 Scanning for nearby mesh phones...";
+    _pendingInvites.clear();
+    notifyListeners();
+    try {
+      if (_nearbyService != null) {
+        await _nearbyService!.stopBrowsingForPeers();
+        await _nearbyService!.stopAdvertisingPeer();
+        await Future.delayed(const Duration(milliseconds: 500));
+        await _nearbyService!.startAdvertisingPeer();
+        await _nearbyService!.startBrowsingForPeers();
+        _isAdvertising = true;
+        _isDiscovering = true;
+        _statusMessage = "🚀 Mesh Advertising & Discovery Active";
+      }
+    } catch (e) {
+      _statusMessage = "⚠️ Mesh restart notice: $e";
+    }
+    notifyListeners();
   }
 
   void disposeService() {

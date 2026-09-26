@@ -606,6 +606,20 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
               MeshDevicesSection(
                 devices: _meshService.devices,
                 onDeviceAction: (device) => _meshService.inviteOrDisconnect(device),
+                onRefresh: () {
+                  _meshService.restartDiscovery();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        "Re-scanning for nearby offline mesh phones...",
+                        style: GoogleFonts.poppins(color: Colors.white, fontSize: 12),
+                      ),
+                      backgroundColor: const Color(0xFF1976D2),
+                      duration: const Duration(seconds: 2),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                },
               ),
               const SizedBox(height: 20),
               IotDevicesSection(

@@ -6,11 +6,13 @@ import '../../core/theme/app_theme.dart';
 class MeshDevicesSection extends StatelessWidget {
   final List<Device> devices;
   final Function(Device device) onDeviceAction;
+  final VoidCallback? onRefresh;
 
   const MeshDevicesSection({
     super.key,
     required this.devices,
     required this.onDeviceAction,
+    this.onRefresh,
   });
 
   @override
@@ -29,26 +31,44 @@ class MeshDevicesSection extends StatelessWidget {
                 color: AppTheme.textDark,
               ),
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: const Color(0xFFE8F5E9),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.wifi_tethering, color: Color(0xFF2E7D32), size: 14),
-                  const SizedBox(width: 4),
-                  Text(
-                    "SCANNING",
-                    style: GoogleFonts.poppins(
-                      color: const Color(0xFF2E7D32),
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
+            Row(
+              children: [
+                if (onRefresh != null)
+                  InkWell(
+                    onTap: onRefresh,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.all(5),
+                      margin: const EdgeInsets.only(right: 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF5F5F5),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(Icons.refresh_rounded, size: 16, color: Color(0xFF616161)),
                     ),
                   ),
-                ],
-              ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE8F5E9),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.wifi_tethering, color: Color(0xFF2E7D32), size: 14),
+                      const SizedBox(width: 4),
+                      Text(
+                        "SCANNING",
+                        style: GoogleFonts.poppins(
+                          color: const Color(0xFF2E7D32),
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -84,6 +104,22 @@ class MeshDevicesSection extends StatelessWidget {
                     height: 1.4,
                   ),
                 ),
+                if (onRefresh != null) ...[
+                  const SizedBox(height: 14),
+                  OutlinedButton.icon(
+                    onPressed: onRefresh,
+                    icon: const Icon(Icons.search_rounded, size: 16),
+                    label: Text(
+                      "Scan Nearby Phones",
+                      style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppTheme.primaryBerry,
+                      side: const BorderSide(color: Color(0xFFF8BBD0)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                  ),
+                ],
               ],
             ),
           )

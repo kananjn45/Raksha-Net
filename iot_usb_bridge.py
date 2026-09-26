@@ -13,6 +13,7 @@ import glob
 def find_adb():
     candidates = [
         "adb",
+        r"C:\Users\Raghav\AppData\Local\Android\Sdk\platform-tools\adb.exe",
         r"C:\Users\Harshit\AppData\Local\Android\Sdk\platform-tools\adb.exe",
         r"C:\Users\Harshit\AppData\Local\Android\sdk\platform-tools\adb.exe",
     ]

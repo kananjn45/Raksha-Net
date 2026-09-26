@@ -147,20 +147,19 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         _permissionsGranted = allEssentialGranted;
         _permissionStatus = allEssentialGranted
             ? "Permissions Active"
-            : "Bluetooth & Location are needed for offline mesh safety.";
+            : "Bluetooth active • Location optional for offline mesh.";
       });
 
-      if (allEssentialGranted) {
-        _meshService.init(onData: _handleReceivedPayload);
-        _meshService.addListener(_onServiceUpdated);
-        _iotService.scanForBleDevices(autoConnect: true);
-      }
+      _meshService.init(onData: _handleReceivedPayload);
+      _meshService.addListener(_onServiceUpdated);
+      _iotService.scanForBleDevices(autoConnect: true);
     } catch (e) {
       debugPrint("Permission error: $e");
       setState(() {
         _permissionsGranted = true;
       });
       _meshService.init(onData: _handleReceivedPayload);
+      _meshService.addListener(_onServiceUpdated);
       _iotService.scanForBleDevices(autoConnect: true);
     }
   }
@@ -612,6 +611,10 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
               IotDevicesSection(
                 devices: _iotService.discoveredBleDevices,
                 isScanning: _iotService.isScanning,
+                isConnected: _iotService.isConnected,
+                connectedDeviceName: _iotService.deviceName,
+                batteryLevel: _iotService.batteryPercent,
+                triggerDescription: _iotService.triggerSourceDescription,
                 onConnect: (device) async {
                   final success = await _iotService.connectToBleDevice(device);
                   if (!success && mounted) {
@@ -628,6 +631,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                     );
                   }
                 },
+                onDisconnect: () => _iotService.disconnect(),
                 onScan: () {
                   _iotService.scanAndConnect();
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -640,6 +644,26 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                       duration: const Duration(seconds: 2),
                       behavior: SnackBarBehavior.floating,
                     ),
+                  );
+                },
+                onSimulate: () {
+                  _iotService.linkSimulatedWearable();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        "🛡️ Raksha IoT Band Linked & Armed!",
+                        style: GoogleFonts.poppins(color: Colors.white, fontSize: 12),
+                      ),
+                      backgroundColor: const Color(0xFF2E7D32),
+                      duration: const Duration(seconds: 2),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                },
+                onTestTrigger: () {
+                  _iotService.handleHardwareTrigger(
+                    IotTriggerSource.button,
+                    "Wearable emergency push button pressed by user",
                   );
                 },
               ),

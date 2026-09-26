@@ -65,10 +65,12 @@ class IotDeviceService extends ChangeNotifier {
 
   final List<ScanResult> _discoveredBleDevices = [];
   bool _isScanning = false;
+  bool _isConnecting = false;
 
   IotConnectionStatus get status => _status;
   bool get isConnected => _status == IotConnectionStatus.connected;
   bool get isScanning => _isScanning;
+  bool get isConnecting => _isConnecting;
   bool get isAlertActive => _isAlertActive;
   IotTriggerSource get lastTriggerSource => _lastTriggerSource;
   DateTime? get lastEventTime => _lastEventTime;
@@ -226,29 +228,16 @@ class IotDeviceService extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // 3. Check already connected / bonded system devices first
-      try {
-        final bonded = await FlutterBluePlus.bondedDevices.timeout(const Duration(seconds: 2));
-        for (final d in bonded) {
-          final name = d.platformName.trim().toLowerCase();
-          if (name.contains("raksha") || name.contains("esp32") || name.contains("sos")) {
-            _log("🎯 Found already-bonded ESP32 '$name' (${d.remoteId}). Connecting...");
-            await connectToBleDevice(d);
-            return;
-          }
-        }
-      } catch (_) {}
-
       await _scanSub?.cancel();
       bool autoMatched = false;
 
-      // 4. Listen for discovered scan results in real-time
+      // 3. Listen for discovered scan results in real-time
       _scanSub = FlutterBluePlus.scanResults.listen((results) async {
         _discoveredBleDevices.clear();
         _discoveredBleDevices.addAll(results);
         notifyListeners();
 
-        if (!autoConnect || autoMatched || _connectedDevice != null) return;
+        if (!autoConnect || autoMatched || _connectedDevice != null || _isConnecting) return;
 
         for (final r in results) {
           final name = r.device.platformName.trim();
@@ -272,7 +261,7 @@ class IotDeviceService extends ChangeNotifier {
         }
       });
 
-      // 5. Start BLE scan without fine location lock (standard Android BLE scan)
+      // 4. Start BLE scan without fine location lock (standard Android BLE scan)
       _log("📡 Triggering BLE radio scan on Android...");
       await FlutterBluePlus.startScan(
         timeout: const Duration(seconds: 15),
@@ -291,16 +280,28 @@ class IotDeviceService extends ChangeNotifier {
 
   /// Connect to a specific BluetoothDevice (user tap or auto-match)
   Future<bool> connectToBleDevice(BluetoothDevice device) async {
+    if (_isConnecting) {
+      _log("⏳ Connection already in progress to ${device.platformName}...");
+      return false;
+    }
+    _isConnecting = true;
+
     try {
       _status = IotConnectionStatus.scanning;
       _log("🔗 Establishing GATT connection to ${device.platformName.isNotEmpty ? device.platformName : device.remoteId}...");
       notifyListeners();
 
+      // Step 1: Ensure BLE scan is halted and radio cools down
       try { await FlutterBluePlus.stopScan(); } catch (_) {}
+      await Future.delayed(const Duration(milliseconds: 300));
       _isScanning = false;
       _connectedDevice = device;
 
-      // Listen for connection state changes
+      // Step 2: Cleanly disconnect any stale GATT handles
+      try { await device.disconnect(); } catch (_) {}
+      await Future.delayed(const Duration(milliseconds: 250));
+
+      // Step 3: Listen for connection state changes
       await _connectionStateSub?.cancel();
       _connectionStateSub = device.connectionState.listen((state) {
         if (state == BluetoothConnectionState.connected) {
@@ -316,17 +317,27 @@ class IotDeviceService extends ChangeNotifier {
         }
       });
 
-      await device.connect(
-        autoConnect: false,
-        timeout: const Duration(seconds: 10),
-      );
+      // Step 4: Attempt GATT connection with 1 auto-retry on Android status 133
+      try {
+        await device.connect(
+          autoConnect: false,
+          timeout: const Duration(seconds: 8),
+        );
+      } catch (e) {
+        _log("Initial GATT connect attempt failed ($e), resetting handle and retrying once...");
+        try { await device.disconnect(); } catch (_) {}
+        await Future.delayed(const Duration(milliseconds: 600));
+        await device.connect(
+          autoConnect: false,
+          timeout: const Duration(seconds: 8),
+        );
+      }
 
-      // Discover GATT Services
+      // Step 5: Discover GATT Services
       _log("🔎 Discovering GATT Services...");
+      await Future.delayed(const Duration(milliseconds: 200));
       List<BluetoothService> services = await device.discoverServices();
       _log("Found ${services.length} GATT services on device.");
-
-      bool alertSubscribed = false;
 
       for (BluetoothService service in services) {
         for (BluetoothCharacteristic c in service.characteristics) {
@@ -346,7 +357,6 @@ class IotDeviceService extends ChangeNotifier {
                 processIncomingJson(raw);
               }
             });
-            alertSubscribed = true;
           }
 
           // Match Command Characteristic (Write)
@@ -368,6 +378,8 @@ class IotDeviceService extends ChangeNotifier {
       _log("❌ Error connecting to BLE device: $e");
       notifyListeners();
       return false;
+    } finally {
+      _isConnecting = false;
     }
   }
 

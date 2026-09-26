@@ -502,7 +502,20 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                       if (!_iotService.isConnected) ...[
                         const SizedBox(width: 4),
                         TextButton(
-                          onPressed: () => _iotService.scanAndConnect(),
+                          onPressed: () {
+                            _iotService.scanAndConnect();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  "Scanning for nearby Raksha IoT wearables...",
+                                  style: GoogleFonts.poppins(color: Colors.white, fontSize: 12),
+                                ),
+                                backgroundColor: AppTheme.primaryBerry,
+                                duration: const Duration(seconds: 2),
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          },
                           style: TextButton.styleFrom(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
                             minimumSize: const Size(40, 20),
@@ -596,8 +609,36 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
               IotDevicesSection(
                 devices: _iotService.discoveredBleDevices,
                 isScanning: _iotService.isScanning,
-                onConnect: (device) => _iotService.connectToBleDevice(device),
-                onScan: () => _iotService.scanAndConnect(),
+                onConnect: (device) async {
+                  final success = await _iotService.connectToBleDevice(device);
+                  if (!success && mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          "Could not connect to ${device.platformName.isNotEmpty ? device.platformName : 'device'}. Ensure ESP32 is powered ON.",
+                          style: GoogleFonts.poppins(color: Colors.white, fontSize: 12),
+                        ),
+                        backgroundColor: const Color(0xFFD32F2F),
+                        duration: const Duration(seconds: 3),
+                        behavior: SnackBarBehavior.floating,
+                      ),
+                    );
+                  }
+                },
+                onScan: () {
+                  _iotService.scanAndConnect();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        "Scanning for nearby Raksha IoT wearables...",
+                        style: GoogleFonts.poppins(color: Colors.white, fontSize: 12),
+                      ),
+                      backgroundColor: AppTheme.primaryBerry,
+                      duration: const Duration(seconds: 2),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                },
               ),
               const SizedBox(height: 20),
               SizedBox(

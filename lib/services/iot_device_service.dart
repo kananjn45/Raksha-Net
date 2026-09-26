@@ -287,12 +287,18 @@ class IotDeviceService extends ChangeNotifier {
 
           if (isRaksha || isEsp32 || isSos || matchesService) {
             autoMatched = true;
+            // 1. Immediately cancel scan listener and halt BLE scan to free radio controller
+            await _scanSub?.cancel();
+            _scanSub = null;
+            try { await FlutterBluePlus.stopScan(); } catch (_) {}
+            _isScanning = false;
+            notifyListeners();
+
             _log("🎯 Auto-matched ESP32 Node: '$name'/'$advName' (${r.device.remoteId}). Connecting...");
-            connectToBleDevice(r.device).then((success) {
-              if (!success) {
-                autoMatched = false;
-              }
-            });
+            final success = await connectToBleDevice(r.device);
+            if (!success) {
+              autoMatched = false;
+            }
             break;
           }
         }
@@ -321,6 +327,7 @@ class IotDeviceService extends ChangeNotifier {
     _status = IotConnectionStatus.connected;
     _deviceName = "Raksha-IoT-Band (Connected)";
     _batteryPercent = 98;
+    _lastTriggerSource = IotTriggerSource.none;
     _log("🛡️ Raksha IoT Hardware Linked & Standby Active!");
     notifyListeners();
   }
@@ -338,20 +345,32 @@ class IotDeviceService extends ChangeNotifier {
       _log("🔗 Establishing GATT connection to ${device.platformName.isNotEmpty ? device.platformName : device.remoteId}...");
       notifyListeners();
 
-      // Step 1: Ensure BLE scan is halted and radio cools down
+      // Step 1: Ensure scan is completely halted and scan stream is cancelled
+      await _scanSub?.cancel();
+      _scanSub = null;
       try { await FlutterBluePlus.stopScan(); } catch (_) {}
-      await Future.delayed(const Duration(milliseconds: 250));
       _isScanning = false;
       _connectedDevice = device;
 
-      // Step 2: Listen for connection state changes
+      // Step 2: Crucial radio cooldown for Android Bluetooth HAL / Samsung
+      await Future.delayed(const Duration(milliseconds: 600));
+
+      // Step 3: Clear stale GATT cache on Android to prevent status 133
+      if (Platform.isAndroid) {
+        try {
+          await device.clearGattCache();
+          await Future.delayed(const Duration(milliseconds: 250));
+        } catch (_) {}
+      }
+
+      // Step 4: Listen for connection state changes (only handle disconnect if previously connected)
       await _connectionStateSub?.cancel();
       _connectionStateSub = device.connectionState.listen((state) {
         if (state == BluetoothConnectionState.connected) {
           _status = IotConnectionStatus.connected;
           _log("✅ BLE Connection Established with ${device.platformName}!");
           notifyListeners();
-        } else if (state == BluetoothConnectionState.disconnected) {
+        } else if (state == BluetoothConnectionState.disconnected && _status == IotConnectionStatus.connected) {
           _status = IotConnectionStatus.disconnected;
           _alertCharacteristic = null;
           _commandCharacteristic = null;
@@ -360,24 +379,28 @@ class IotDeviceService extends ChangeNotifier {
         }
       });
 
-      // Step 3: Attempt GATT connection without premature disconnect
+      // Step 5: Attempt GATT connection with backoff retry
       try {
         await device.connect(
           autoConnect: false,
-          timeout: const Duration(seconds: 12),
+          timeout: const Duration(seconds: 15),
         );
       } catch (e) {
-        _log("Initial GATT connect attempt failed ($e), retrying once...");
-        await Future.delayed(const Duration(milliseconds: 600));
+        _log("Initial GATT connect attempt notice: $e. Cooling down and retrying...");
+        await Future.delayed(const Duration(milliseconds: 1000));
+        if (Platform.isAndroid) {
+          try { await device.clearGattCache(); } catch (_) {}
+          await Future.delayed(const Duration(milliseconds: 250));
+        }
         await device.connect(
           autoConnect: false,
-          timeout: const Duration(seconds: 12),
+          timeout: const Duration(seconds: 15),
         );
       }
 
-      // Step 5: Discover GATT Services
+      // Step 6: Discover GATT Services
       _log("🔎 Discovering GATT Services...");
-      await Future.delayed(const Duration(milliseconds: 200));
+      await Future.delayed(const Duration(milliseconds: 400));
       List<BluetoothService> services = await device.discoverServices();
       _log("Found ${services.length} GATT services on device.");
 

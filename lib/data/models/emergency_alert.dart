@@ -17,6 +17,14 @@ class EmergencyAlert {
   double? gnssAltitude;
   String? acknowledgedBy;
 
+  bool get isSynced => isSyncedToCloud;
+  set isSynced(bool val) => isSyncedToCloud = val;
+  String get originDeviceId => senderId;
+
+  void decrementHop() {
+    if (ttlHops > 0) ttlHops--;
+  }
+
   EmergencyAlert({
     required this.alertId,
     required this.senderId,
@@ -27,6 +35,7 @@ class EmergencyAlert {
     required this.timestamp,
     this.ttlHops = 5,
     this.isSyncedToCloud = false,
+    bool? isSynced,
     this.syncTimestamp,
     this.gatewayNodeId,
     List<String>? relayPath,
@@ -35,19 +44,20 @@ class EmergencyAlert {
     this.gnssAccuracy,
     this.gnssAltitude,
     this.acknowledgedBy,
-  }) : relayPath = relayPath ?? [senderId];
+  })  : isSyncedToCloud = isSynced ?? isSyncedToCloud,
+        relayPath = relayPath ?? [senderId];
 
   factory EmergencyAlert.fromJson(Map<String, dynamic> json) {
     List<String> path = [];
     if (json['relay_path'] != null && json['relay_path'] is List) {
       path = List<String>.from(json['relay_path']);
     } else {
-      path = [json['sender_id'] ?? 'Unknown'];
+      path = [json['sender_id'] ?? json['origin_device_id'] ?? 'Unknown'];
     }
 
     return EmergencyAlert(
       alertId: json['alert_id'] ?? '',
-      senderId: json['sender_id'] ?? '',
+      senderId: json['sender_id'] ?? json['origin_device_id'] ?? '',
       alertType: json['alert_type'] ?? '',
       severity: json['severity'] ?? '',
       location: {
@@ -57,7 +67,7 @@ class EmergencyAlert {
       description: json['description'] ?? '',
       timestamp: json['timestamp'] ?? '',
       ttlHops: json['ttl_hops'] ?? 5,
-      isSyncedToCloud: json['is_synced_to_cloud'] ?? false,
+      isSyncedToCloud: json['is_synced_to_cloud'] ?? json['is_synced'] ?? json['isSynced'] ?? false,
       syncTimestamp: json['sync_timestamp'],
       gatewayNodeId: json['gateway_node_id'],
       relayPath: path,
@@ -73,6 +83,7 @@ class EmergencyAlert {
     return {
       'alert_id': alertId,
       'sender_id': senderId,
+      'origin_device_id': senderId,
       'alert_type': alertType,
       'severity': severity,
       'location': location,
@@ -80,6 +91,7 @@ class EmergencyAlert {
       'timestamp': timestamp,
       'ttl_hops': ttlHops,
       'is_synced_to_cloud': isSyncedToCloud,
+      'is_synced': isSyncedToCloud,
       'sync_timestamp': syncTimestamp,
       'gateway_node_id': gatewayNodeId,
       'relay_path': relayPath,

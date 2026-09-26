@@ -33,6 +33,11 @@ class MeshNetworkService extends ChangeNotifier {
   int get connectedCount =>
       _devices.where((d) => d.state == SessionState.connected).length;
 
+  final String _nodeId = "phone_${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}";
+  String get nodeId => _nodeId;
+
+  int broadcastData(String data) => broadcastMessage(data);
+
   void setAutoConnect(bool enable) {
     _autoConnectPeers = enable;
     notifyListeners();

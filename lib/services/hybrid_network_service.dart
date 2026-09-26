@@ -66,6 +66,9 @@ class HybridNetworkService extends ChangeNotifier {
     return _isRealOnline;
   }
 
+  bool get isOnline => effectiveOnline;
+  Future<int> syncPendingAlertsToCloud() => triggerReconnectionFlush();
+
   int get pendingOutboxCount => HiveStorageService.getOfflineQueue().length;
   List<String> get hybridLogs => List.unmodifiable(_hybridLogs);
 

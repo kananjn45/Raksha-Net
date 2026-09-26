@@ -36,6 +36,15 @@ class HiveStorageService {
     await alertsBox.put(alert.alertId, alert.toJson());
   }
 
+  static bool hasAlert(String alertId) {
+    try {
+      final alertsBox = Hive.box(AppConstants.boxAlerts);
+      return alertsBox.containsKey(alertId);
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<void> markAlertSynced(String alertId, {String gatewayId = "Police_112_Gateway"}) async {
     try {
       final alertsBox = Hive.box(AppConstants.boxAlerts);

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_nearby_connections/flutter_nearby_connections.dart';
+import 'package:google_fonts/google_fonts.dart';
 import '../../core/theme/app_theme.dart';
 
 class MeshDevicesSection extends StatelessWidget {
@@ -14,270 +15,183 @@ class MeshDevicesSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.slate200),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.violet600.withOpacity(0.04),
-            blurRadius: 18,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header Row
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              "Nearby Mesh Phones (${devices.length})",
+              style: GoogleFonts.poppins(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: AppTheme.textDark,
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFFE8F5E9),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
                 children: [
-                  const Icon(Icons.devices_rounded, size: 18, color: AppTheme.slate700),
-                  const SizedBox(width: 8),
-                  const Text(
-                    "Discovered Mesh Devices",
-                    style: TextStyle(
-                      fontSize: 13,
+                  const Icon(Icons.wifi_tethering, color: Color(0xFF2E7D32), size: 14),
+                  const SizedBox(width: 4),
+                  Text(
+                    "SCANNING",
+                    style: GoogleFonts.poppins(
+                      color: const Color(0xFF2E7D32),
+                      fontSize: 10,
                       fontWeight: FontWeight.bold,
-                      color: AppTheme.slate800,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: AppTheme.violet50,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppTheme.violet200),
-                    ),
-                    child: Text(
-                      "${devices.length} Active",
-                      style: const TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.violet700,
-                      ),
                     ),
                   ),
                 ],
               ),
-              // Radar Ping Dot with Pink Glow
-              Container(
-                width: 8,
-                height: 8,
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (devices.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFAFAFB),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFEEEEEE)),
+            ),
+            child: Column(
+              children: [
+                const Icon(Icons.cell_tower, color: AppTheme.primaryBerry, size: 38),
+                const SizedBox(height: 10),
+                Text(
+                  "Looking for nearby phones...",
+                  style: GoogleFonts.poppins(
+                    color: AppTheme.textDark,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  "Other phones running Raksha-Net nearby connect automatically via Bluetooth and Wi-Fi Direct to form an offline emergency mesh.",
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.poppins(
+                    color: const Color(0xFF757575),
+                    fontSize: 12,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          ListView.separated(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: devices.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 8),
+            itemBuilder: (context, index) {
+              final device = devices[index];
+
+              String stateText = "Disconnected";
+              Color btnColor = AppTheme.primaryBerry;
+              String btnText = "Connect";
+
+              if (device.state == SessionState.connected) {
+                stateText = "Connected";
+                btnColor = const Color(0xFFD32F2F);
+                btnText = "Disconnect";
+              } else if (device.state == SessionState.connecting) {
+                stateText = "Connecting...";
+                btnColor = const Color(0xFFF57F17);
+                btnText = "Cancel";
+              }
+
+              final isConnected = device.state == SessionState.connected;
+
+              return Container(
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppTheme.pink500,
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: isConnected ? const Color(0xFF2E7D32) : const Color(0xFFEEEEEE),
+                    width: isConnected ? 1.5 : 1,
+                  ),
                   boxShadow: [
                     BoxShadow(
-                      color: AppTheme.pink500.withOpacity(0.55),
+                      color: Colors.black.withOpacity(0.03),
                       blurRadius: 6,
-                      spreadRadius: 2,
+                      offset: const Offset(0, 2),
                     ),
                   ],
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-
-          // Device List or Empty State
-          if (devices.isEmpty)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 14),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFAF5FF),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFE9D5FF)),
-              ),
-              child: Column(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppTheme.violet600.withOpacity(0.12),
-                          blurRadius: 6,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: const Icon(Icons.wifi_tethering_rounded,
-                        color: AppTheme.violet600, size: 24),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    "Listening for nearby offline mesh peers...",
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.slate800,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  const Text(
-                    "Ensure other smartphones have Bluetooth & Location ON.",
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: AppTheme.slate500, fontSize: 10.5),
-                  ),
-                ],
-              ),
-            )
-          else
-            ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: devices.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 8),
-              itemBuilder: (context, index) {
-                final device = devices[index];
-                final isConnected = device.state == SessionState.connected;
-                final isConnecting = device.state == SessionState.connecting;
-
-                final String badgeText = isConnected
-                    ? "Mesh Linked"
-                    : (isConnecting ? "Connecting" : "Relay Ready");
-
-                final Color nodeColor = index % 2 == 0
-                    ? AppTheme.meshGreen600
-                    : AppTheme.violet600;
-                final Color nodeBg = index % 2 == 0
-                    ? AppTheme.meshGreen50
-                    : AppTheme.violet50;
-
-                return Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                  ),
-                  child: Row(
-                    children: [
-                      // Node Avatar Badge (R1, R2...)
-                      Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: nodeBg,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          "R${index + 1}",
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            color: nodeColor,
-                          ),
-                        ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: isConnected
+                            ? const Color(0xFFE8F5E9)
+                            : AppTheme.lightBlush,
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      const SizedBox(width: 10),
-
-                      // Device Details
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              device.deviceName.isNotEmpty
-                                  ? device.deviceName
-                                  : "Volunteer Phone (Relay Node)",
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.bold,
-                                color: AppTheme.slate800,
-                              ),
-                            ),
-                            const SizedBox(height: 1),
-                            Text(
-                              "Signal: -${48 + (index * 8)}dBm • ${index + 1} hop away",
-                              style: const TextStyle(
-                                fontSize: 9.5,
-                                color: AppTheme.slate500,
-                              ),
-                            ),
-                          ],
-                        ),
+                      child: Icon(
+                        Icons.phone_android_rounded,
+                        color: isConnected ? const Color(0xFF2E7D32) : AppTheme.primaryBerry,
+                        size: 22,
                       ),
-
-                      // Status Badge & Action
-                      InkWell(
-                        onTap: () => onDeviceAction(device),
-                        borderRadius: BorderRadius.circular(6),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: isConnected
-                                ? AppTheme.meshGreen50
-                                : (isConnecting
-                                    ? AppTheme.pink50
-                                    : AppTheme.violet50),
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(
-                              color: isConnected
-                                  ? AppTheme.meshGreen500
-                                  : (isConnecting
-                                      ? AppTheme.pink500
-                                      : AppTheme.violet200),
-                              width: 0.8,
-                            ),
-                          ),
-                          child: Text(
-                            badgeText,
-                            style: TextStyle(
-                              fontSize: 10,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            device.deviceName,
+                            style: GoogleFonts.poppins(
+                              color: AppTheme.textDark,
                               fontWeight: FontWeight.bold,
-                              color: isConnected
-                                  ? AppTheme.meshGreen700
-                                  : (isConnecting
-                                      ? AppTheme.pink600
-                                      : AppTheme.violet700),
+                              fontSize: 13,
                             ),
                           ),
-                        ),
+                          const SizedBox(height: 2),
+                          Text(
+                            "$stateText • Mesh Node",
+                            style: GoogleFonts.poppins(
+                              color: isConnected ? const Color(0xFF2E7D32) : const Color(0xFF757575),
+                              fontSize: 11,
+                              fontWeight: isConnected ? FontWeight.w600 : FontWeight.normal,
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                );
-              },
-            ),
-
-          const SizedBox(height: 10),
-
-          // Footnote info card
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
-            decoration: BoxDecoration(
-              color: AppTheme.slate50.withOpacity(0.9),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppTheme.slate200.withOpacity(0.7)),
-            ),
-            child: const Text(
-              "Background network active. Nearby devices route alerts automatically without cellular coverage.",
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 10,
-                color: AppTheme.slate500,
-                height: 1.3,
-              ),
-            ),
+                    ),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: btnColor,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: () => onDeviceAction(device),
+                      child: Text(
+                        btnText,
+                        style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
-        ],
-      ),
+      ],
     );
   }
 }

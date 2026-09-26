@@ -5,6 +5,9 @@ class NotificationService {
   static final FlutterLocalNotificationsPlugin _notificationsPlugin =
       FlutterLocalNotificationsPlugin();
   static final AudioPlayer _audioPlayer = AudioPlayer();
+  static bool _isSirenPlaying = false;
+
+  static bool get isSirenPlaying => _isSirenPlaying;
 
   static Future<void> init() async {
     const AndroidInitializationSettings initializationSettingsAndroid =
@@ -31,14 +34,20 @@ class NotificationService {
     } catch (_) {}
   }
 
+  static Future<void> showLocalAlert({required String title, required String body}) =>
+      showEmergencyNotification(title, body);
+
   static Future<void> playSirenSound() async {
     try {
+      _isSirenPlaying = true;
+      await _audioPlayer.setReleaseMode(ReleaseMode.loop);
       await _audioPlayer.play(AssetSource('audio/siren.mp3'));
     } catch (_) {}
   }
 
   static Future<void> stopSirenSound() async {
     try {
+      _isSirenPlaying = false;
       await _audioPlayer.stop();
     } catch (_) {}
   }

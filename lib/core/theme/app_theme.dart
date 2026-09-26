@@ -83,6 +83,34 @@ class AppTheme {
   static const Color safeGreen = meshGreen600;
   static const Color meshIndigo = Color(0xFF4F46E5);
 
+  // Berry Pink to Crimson Red Palette (From Meenu Push)
+  static const Color primaryBerry = Color(0xFFB80046);
+  static const Color darkBerry = Color(0xFF880E4F);
+  static const Color vividPink = Color(0xFFE91E63);
+  static const Color softRose = Color(0xFFF06292);
+  static const Color blushPink = Color(0xFFF8BBD0);
+  static const Color lightBlush = Color(0xFFFCE4EC);
+  static const Color ultraLightBlush = Color(0xFFFFF0F5);
+
+  // Background and Surface
+  static const Color bgWhite = Color(0xFFFFFFFF);
+  static const Color bgLight = Color(0xFFFAFAFB);
+  static const Color cardBg = Color(0xFFFFFFFF);
+
+  // Text & Accents
+  static const Color textDark = Color(0xFF1E293B);
+  static const Color textMuted = Color(0xFF64748B);
+  static const Color borderSubtle = Color(0xFFE2E8F0);
+  static const Color policeBlue = Color(0xFF1E40AF);
+  static const Color accentPink = lightBlush;
+  static const Color textPrimary = textDark;
+  static const Color backgroundLight = bgLight;
+  static const Color borderLight = borderSubtle;
+  static const Color womenPurple = Color(0xFF9333EA);
+  static const Color cardDark = Color(0xFFFFFFFF);
+  static const Color cardDarkElevated = Color(0xFFF8FAFC);
+  static const Color surfaceDark = Color(0xFFFFFFFF);
+
   // Subtle Premium Elevation Box Shadows
   static const List<BoxShadow> subtleElevation = [
     BoxShadow(

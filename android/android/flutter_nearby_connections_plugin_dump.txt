@@ -119,7 +119,7 @@ class FlutterNearbyConnectionsPlugin : FlutterPlugin, MethodCallHandler, Activit
                 Log.d("nearby_connections", "disconnectPeer")
                 val deviceId = call.argument<String>("deviceId")
                 serviceBindManager.mService?.disconnect(deviceId!!)
-                callbackUtils.updateStatus(deviceId = deviceId!!, state = notConnected)
+                callbackUtils.updateStatus(deviceId = deviceId!!, state = 3 /* notConnected */)
                 result.success(true)
             }
             sendMessage -> {

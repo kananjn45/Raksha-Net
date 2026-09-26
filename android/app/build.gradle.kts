@@ -7,8 +7,7 @@ plugins {
 
 android {
     namespace = "com.example.raksha_emergency_mesh"
-    compileSdk = 36
-    buildToolsVersion = "36.0.0"
+    compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

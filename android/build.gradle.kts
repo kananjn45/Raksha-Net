@@ -72,6 +72,7 @@ subprojects {
                     text = text.replace(Regex("""import\s+io\.flutter\.plugin\.common\.PluginRegistry\.Registrar;?"""), "// import removed for Flutter v2 embedding")
                     // Comment out any @JvmStatic so it doesn't dangle without a member declaration
                     text = text.replace("@JvmStatic", "// @JvmStatic")
+                    text = text.replace("state = notConnected", "state = 3 /* notConnected */")
                     val funcIndex = text.indexOf("fun registerWith")
                     if (funcIndex != -1) {
                         val openBrace = text.indexOf('{', funcIndex)
